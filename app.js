@@ -294,7 +294,7 @@ function achievements(){const closed=monthsList().filter(k=>k<ym),black=closed.f
    ['k3','🥕','당근 새싹','당근 거래 3건',carrot,3],['k10','👑','중고왕','당근 거래 10건',carrot,10],
    ['b1','📈','흑자 마감','남은 돈이 있는 채로 기간 마감',black,1],['b3','🏆','흑자 3회','흑자 마감 3번',black,3],
    ['keep','🎯','한도 지킴이','모든 부서 한도를 지키고 마감',kept,1],
-   ['trip','🧳','알뜰 여행러','예산 안에서 여행 마치기',allTrips().filter(t=>t.end<today&&tripSpent(t.id)>0&&tripSpent(t.id)<=t.budget).length,1],['v100','🏦','금고 100만','이월 금고 100만원',v,1000000],['v500','💰','금고 500만','이월 금고 500만원',v,5000000],
+   ['abroad','🛫','첫 해외여행','해외여행 도장 1개',allTrips().filter(t=>t.abroad&&t.end<today).length,1],['dom5','🗺','국내 5곳','국내 여행지 도장 5곳',new Set(allTrips().filter(t=>!t.abroad&&t.end<today).map(t=>stampOf(t).key)).size,5],['cty3','🌏','해외 3개국','해외 3개국 도장',new Set(allTrips().filter(t=>t.abroad&&t.end<today).map(t=>stampOf(t).key)).size,3],['trip','🧳','알뜰 여행러','예산 안에서 여행 마치기',allTrips().filter(t=>t.end<today&&t.budget>0&&tripSpent(t.id)>0&&tripSpent(t.id)<=t.budget).length,1],['v100','🏦','금고 100만','이월 금고 100만원',v,1000000],['v500','💰','금고 500만','이월 금고 500만원',v,5000000],
   ].map(([id,icon,n,desc,cur,goal])=>({id,icon,n,desc,cur:Math.max(0,cur),goal,done:cur>=goal}))}
 let achT=0;
 function checkAch(){if(!loaded)return;const a=achievements(),got=a.filter(x=>x.done).map(x=>x.id);$('achCnt2').textContent=`(${got.length}/${a.length})`;checkRank(Math.max(1,got.length));let seen=null;try{seen=JSON.parse(localStorage.getItem('uri-ach'))}catch(e){}
@@ -322,7 +322,7 @@ const tripSpent=id=>S.tripEx.filter(e=>e.tid===id).reduce((s,e)=>s+e.amount,0);
 const dDiff=(a,b)=>Math.round((new Date(a+'T00:00:00')-new Date(b+'T00:00:00'))/864e5);
 const tripState=t=>today<t.start?'soon':today>t.end?'done':'now';
 const ongoing=()=>allTrips().filter(t=>tripState(t)==='now').sort((a,b)=>a.start.localeCompare(b.start))[0];
-let appMode='office',tripSel=null,tTheme='summer',tEdit=null,tSub='food',tMethod=null,tOpenEx=null;
+let appMode='office',tripSel=null,tTheme='summer',tEdit=null,tSub='food',tMethod=null,tOpenEx=null,tAbroad=false,tEditEx=null;
 try{appMode=localStorage.getItem('uri-mode')==='trip'?'trip':'office'}catch(e){}
 function setMode(m){appMode=m;try{localStorage.setItem('uri-mode',m)}catch(e){}
   document.querySelectorAll('.mode').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.m===m)));
@@ -332,50 +332,79 @@ document.querySelectorAll('.mode').forEach(b=>b.onclick=()=>setMode(b.dataset.m)
 $('tripTag').onclick=()=>{setMode('trip');window.scrollTo({top:0})};
 function pickTrip(){const L=allTrips();if(tripSel&&L.some(t=>t.id===tripSel))return tripById(tripSel);
   return ongoing()||L.filter(t=>tripState(t)==='soon').sort((a,b)=>a.start.localeCompare(b.start))[0]||L.sort((a,b)=>b.end.localeCompare(a.end))[0]||null}
-function tOpen(t){tEdit=t?{id:t.id,p:t.p}:null;$('tForm').hidden=false;$('tNewBtn').hidden=true;$('tFormTitle').textContent=t?'여행 수정':'새 여행';$('tSave').textContent=t?'수정 저장':'여행 만들기';
-  $('tName').value=t?t.name:'';$('tStart').value=t?t.start:today;$('tEnd').value=t?t.end:today;$('tBudget').value=t?t.budget.toLocaleString('ko-KR'):'';
+function tOpen(t,past){tEdit=t?{id:t.id,p:t.p}:null;$('tForm').hidden=false;$('tNewBtn').parentElement.hidden=true;$('tFormTitle').textContent=t?'여행 수정':past?'지난 여행 추가':'새 여행';$('tSave').textContent=t?'수정 저장':past?'도장 찍기':'여행 만들기';
+  $('tName').value=t?t.name:'';$('tDest').value=t?t.dest||'':'';setAbroad(t?!!t.abroad:false);$('tStart').value=t?t.start:past?'':today;$('tEnd').value=t?t.end:past?'':today;$('tBudget').value=t&&t.budget?t.budget.toLocaleString('ko-KR'):'';$('tHint').hidden=!(past||t&&t.end<today);
   const mo=+today.slice(5,7);setTheme(t?t.theme:(mo>=5&&mo<=9?'summer':'winter'));$('tName').focus()}
+function setAbroad(v){tAbroad=v;$('tAbroad').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String((b.dataset.a==='1')===v)))}
+$('tAbroad').onclick=e=>{const a=e.target.closest('button')?.dataset.a;if(a)setAbroad(a==='1')};
+$('tPastBtn').onclick=()=>tOpen(null,true);
+$('tStart').addEventListener('change',()=>{if(tEdit||!$('tStart').value)return;const mo=+$('tStart').value.slice(5,7);setTheme(mo>=5&&mo<=9?'summer':'winter');if(!$('tEnd').value||$('tEnd').value<$('tStart').value)$('tEnd').value=$('tStart').value});
 function setTheme(x){tTheme=x;$('tTheme').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.t===x)))}
 $('tTheme').onclick=e=>{const x=e.target.closest('button')?.dataset.t;if(x)setTheme(x)};
-$('tNewBtn').onclick=()=>tOpen(null);$('tCancel').onclick=()=>{$('tForm').hidden=true;$('tNewBtn').hidden=false;tEdit=null};
+$('tNewBtn').onclick=()=>tOpen(null);$('tCancel').onclick=()=>{$('tForm').hidden=true;$('tNewBtn').parentElement.hidden=false;tEdit=null};
 $('tBudget').addEventListener('input',e=>{const n=parseInt(e.target.value.replace(/[^0-9]/g,''),10)||0;e.target.value=n?n.toLocaleString('ko-KR'):''});
-$('tForm').onsubmit=e=>{e.preventDefault();const name=$('tName').value.trim()||'여행',start=$('tStart').value||today,end=$('tEnd').value||start,budget=parseInt($('tBudget').value.replace(/[^0-9]/g,''),10)||0;
-  if(end<start){toast('오는 날이 가는 날보다 빨라요');return}if(!budget){toast('여행 예산을 넣어주세요');$('tBudget').focus();return}
-  const rec={id:tEdit?.id||crypto.randomUUID(),name,start,end,budget,theme:tTheme,at:new Date().toISOString()};
+$('tForm').onsubmit=e=>{e.preventDefault();const dest=$('tDest').value.trim(),name=$('tName').value.trim()||(dest?dest+' 여행':'여행'),start=$('tStart').value,end=$('tEnd').value||start,budget=parseInt($('tBudget').value.replace(/[^0-9]/g,''),10)||0;
+  if(!start){toast('가는 날을 넣어주세요');$('tStart').focus();return}if(end<start){toast('오는 날이 가는 날보다 빨라요');return}if(!budget&&end>=today){toast('여행 예산을 넣어주세요');$('tBudget').focus();return}
+  const rec={id:tEdit?.id||crypto.randomUUID(),name,dest:dest||name,abroad:tAbroad,start,end,budget,theme:tTheme,at:new Date().toISOString()};
   if(tEdit){const m=M(tEdit.p);m.paid={...(m.paid||{}),tr:(m.paid?.tr||[]).map(x=>x.id===tEdit.id?{...x,...rec,at:x.at}:x)};saveMonth(tEdit.p);toast('여행을 수정했어요')}
   else{const m=M(ym);m.paid={...(m.paid||{})};m.paid.tr=[...(m.paid.tr||[]),rec];saveMonth(ym);play('fanfare');toast(`${name} 여행을 만들었어요! 예산 ${won(budget)}`)}
-  tripSel=rec.id;tEdit=null;$('tForm').hidden=true;$('tNewBtn').hidden=false;render()};
+  tripSel=rec.id;tEdit=null;$('tForm').hidden=true;$('tNewBtn').parentElement.hidden=false;render()};
+/* ---------- 여권 도장 ---------- */
+const DOM_ICON=[[/제주/,'🍊'],[/부산|해운대|광안리/,'🌊'],[/강릉|속초|양양|동해|삼척/,'🏖'],[/평창|정선|용평|하이원|스키/,'⛷'],[/경주/,'🏯'],[/서울|남산/,'🗼'],[/여수/,'🌉'],[/전주/,'🍲'],[/통영|거제|남해/,'⛵'],[/가평|양평|춘천|홍천/,'🌲'],[/인천|을왕리/,'✈️'],[/대구/,'🍎'],[/대전/,'🚄'],[/광주/,'🎨'],[/포항/,'🦀'],[/안동/,'🎭'],[/단양|충주|제천/,'⛰'],[/태안|안면도|보령|대천/,'🐚'],[/에버랜드|용인/,'🎢']];
+const FLAG=[[/일본|오사카|도쿄|후쿠오카|삿포로|오키나와|교토|나고야|홋카이도/,'🇯🇵'],[/베트남|다낭|나트랑|나짱|하노이|호치민|푸꾸옥|하롱/,'🇻🇳'],[/태국|방콕|푸켓|치앙마이|파타야/,'🇹🇭'],[/대만|타이베이|타이완|가오슝/,'🇹🇼'],[/괌/,'🇬🇺'],[/사이판/,'🇲🇵'],[/필리핀|세부|보라카이|보홀|마닐라/,'🇵🇭'],[/하와이|미국|뉴욕|엘에이|LA|라스베이거스|샌프란/i,'🇺🇸'],[/싱가포르|싱가폴/,'🇸🇬'],[/홍콩/,'🇭🇰'],[/마카오/,'🇲🇴'],[/중국|상하이|베이징|칭다오|장가계/,'🇨🇳'],[/발리|인도네시아/,'🇮🇩'],[/말레이시아|코타키나발루|쿠알라/,'🇲🇾'],[/프랑스|파리/,'🇫🇷'],[/이탈리아|로마|베니스|피렌체/,'🇮🇹'],[/스페인|바르셀로나/,'🇪🇸'],[/영국|런던/,'🇬🇧'],[/스위스/,'🇨🇭'],[/독일/,'🇩🇪'],[/호주|시드니|멜버른/,'🇦🇺'],[/몽골/,'🇲🇳'],[/캐나다|밴쿠버/,'🇨🇦']];
+function stampOf(t){const d=(t.dest||t.name||'')+' '+(t.name||'');if(t.abroad){const f=FLAG.find(([r])=>r.test(d));return {icon:f?f[1]:'✈️',key:f?f[1]:(t.dest||t.name)}}const f=DOM_ICON.find(([r])=>r.test(d));return {icon:f?f[1]:'🏞',key:(t.dest||t.name).split(' ')[0]}}
+const hashN=s=>[...String(s)].reduce((h,c)=>(h*31+c.charCodeAt(0))|0,7);
+const seenStamps=()=>{try{const v=JSON.parse(localStorage.getItem('uri-stamped'));return Array.isArray(v)?v:null}catch(e){return null}};
+function renderStamps(sel){const B=$('stamps');B.textContent='';const L=allTrips().sort((a,b)=>a.start.localeCompare(b.start)),done=L.filter(t=>tripState(t)==='done');
+  const dom=new Set(done.filter(t=>!t.abroad).map(t=>stampOf(t).key)),ctry=new Set(done.filter(t=>t.abroad).map(t=>stampOf(t).key));
+  $('ppCount').textContent=done.length?`국내 ${dom.size}곳 · 해외 ${ctry.size}개국 · 도장 ${done.length}개`:'';
+  let seen=seenStamps();const first=seen===null;if(first)seen=done.map(t=>t.id);const fresh=[];
+  if(!L.length){const e=document.createElement('p');e.className='empty';e.textContent='아직 도장이 없어요. 지난 여행을 추가하면 바로 찍혀요.';B.appendChild(e)}
+  for(const t of L){const st=tripState(t),sp=stampOf(t),b=document.createElement('button');b.type='button';
+    const isNew=st==='done'&&!seen.includes(t.id);if(isNew)fresh.push(t.id);
+    b.className='stamp2 '+(st!=='done'?'empty':t.abroad?'ab':'dom')+' '+(t.theme==='winter'?'winter':'summer')+(sel&&sel.id===t.id?' sel':'')+(isNew&&!reduce?' thunk':'');
+    if(st==='done')b.style.setProperty('--rot',((hashN(t.id)%13)-6)+'deg');
+    const ic=document.createElement('span');ic.className='si';ic.textContent=sp.icon;const nm=document.createElement('b');nm.textContent=(t.dest||t.name).slice(0,8);const dt=document.createElement('small');dt.textContent=st==='done'?t.start.slice(0,7).replace('-','.'):st==='now'?'여행 중':`D-${dDiff(t.start,today)}`;
+    if(st==='done'&&t.abroad){const tp=document.createElement('i');tp.className='sk';tp.textContent='ARRIVED';b.append(tp)}
+    b.append(ic,nm,dt);b.setAttribute('aria-label',`${t.name} ${st==='done'?'도장':'예정'} ${t.start}`);b.onclick=()=>{tripSel=t.id;tEditEx=null;tOpenEx=null;render();window.scrollTo({top:0,behavior:reduce?'auto':'smooth'})};B.appendChild(b)}
+  if(fresh.length||first){try{localStorage.setItem('uri-stamped',JSON.stringify([...new Set([...seen,...fresh])]))}catch(e){}}
+  if(fresh.length&&!first){play('stamp');setTimeout(()=>play('stamp'),180);const t=tripById(fresh[fresh.length-1]);toast(`쾅! 여권에 ${stampOf(t).icon} ${t.dest||t.name} 도장이 찍혔어요`)}}
 function tripLines(t){if(!t)return ['다음 여행','어디로 갈까? ✈️'];const sp=tripSpent(t.id),left=t.budget-sp,st=tripState(t);
   if(st==='soon'){const n=dDiff(t.start,today);return [`${t.name.slice(0,9)}`,n?`D-${n}! 짐 싸는 중`:'내일 출발!']}
   if(st==='now'){const dl=dDiff(t.end,today)+1,todaySp=S.tripEx.filter(e=>e.tid===t.id&&e.date===today).reduce((s,e)=>s+e.amount,0);const per=Math.max(0,Math.floor((left+todaySp)/dl/100)*100);return left<0?['여행 예산',`${man(-left)} 초과!`]:['오늘 쓸 수 있는 돈',won(per)]}
+  if(!t.budget)return ['즐거웠다!',`${stampOf(t).icon} ${(t.dest||t.name).slice(0,8)} 도장 쾅!`];
   return left>=0?['즐거웠다!',`${man(left)} 아꼈어요 🧳`]:['즐거웠다!',`예산보다 ${man(-left)} 더 씀`]}
 function renderTrip(){const t=ongoing();$('tripTag').hidden=!t;if(t)$('tripTag').textContent=`출장 중 ✈️`;
   if(appMode!=='trip')return;const sel=pickTrip();
   $('tripImg').src=!sel||tripState(sel)==='soon'?'assets/trip_pack.webp':sel.theme==='winter'?'assets/trip_winter.webp':'assets/trip_summer.webp';
   $('tripImg').alt=!sel||tripState(sel)==='soon'?'도트 그림: 가족이 여행 짐을 싸는 모습':sel.theme==='winter'?'도트 그림: 눈썰매장에서 겨울 휴가를 보내는 가족':'도트 그림: 바닷가에서 여름 휴가를 보내는 가족';
   {const b=$('tripBub');b.textContent='';tripLines(sel).forEach((x,i)=>{if(i)b.appendChild(document.createElement('br'));const sp=document.createElement('span');sp.textContent=x;if(i===1)sp.className='hl';b.appendChild(sp)})}
-  const C=$('tripChips');C.textContent='';const L=allTrips().sort((a,b)=>b.start.localeCompare(a.start));
-  for(const x of L){const bt=document.createElement('button');bt.type='button';bt.setAttribute('role','tab');bt.setAttribute('aria-selected',String(sel&&x.id===sel.id));const st=tripState(x);bt.textContent=`${st==='now'?'🟢 ':st==='soon'?'🧳 ':''}${x.name}`;bt.onclick=()=>{tripSel=x.id;tOpenEx=null;render()};C.appendChild(bt)}
-  C.hidden=!L.length;const D=$('tripDetail');D.textContent='';if(!sel){const e=document.createElement('section');e.className='paper card';e.innerHTML='<p class="empty">아직 여행이 없어요. [+ 새 여행]으로 이름, 날짜, 예산을 넣고 시작해요. 여행 지출은 생활비와 따로 계산돼요.</p>';D.appendChild(e);return}
+  const C=$('tripChips');C.textContent='';const L=allTrips().filter(x=>tripState(x)!=='done'||(sel&&x.id===sel.id)).sort((a,b)=>b.start.localeCompare(a.start));renderStamps(sel);
+  for(const x of L){const bt=document.createElement('button');bt.type='button';bt.setAttribute('role','tab');bt.setAttribute('aria-selected',String(sel&&x.id===sel.id));const st=tripState(x);bt.textContent=`${st==='now'?'🟢 ':st==='soon'?'🧳 ':''}${x.name}`;bt.onclick=()=>{tripSel=x.id;tOpenEx=null;tEditEx=null;render()};C.appendChild(bt)}
+  C.hidden=!L.length;const D=$('tripDetail');if(!sel){}D.textContent='';if(!sel){const e=document.createElement('section');e.className='paper card';e.innerHTML='<p class="empty">아직 여행이 없어요. [+ 새 여행]으로 이름, 날짜, 예산을 넣고 시작해요. 여행 지출은 생활비와 따로 계산돼요.</p>';D.appendChild(e);return}
   const ex=S.tripEx.filter(e=>e.tid===sel.id).sort((a,b)=>(b.date+(b.at||'')).localeCompare(a.date+(a.at||''))),sp=ex.reduce((s,e)=>s+e.amount,0),left=sel.budget-sp,st=tripState(sel);
   const card=document.createElement('section');card.className='paper card';
-  const h=document.createElement('h2');h.textContent=sel.name+' ';const sm=document.createElement('small');sm.textContent=`${+sel.start.slice(5,7)}/${+sel.start.slice(8)}~${+sel.end.slice(5,7)}/${+sel.end.slice(8)} · `+(st==='soon'?`D-${dDiff(sel.start,today)}`:st==='now'?`여행 중 ${dDiff(today,sel.start)+1}일차`:'다녀옴');h.appendChild(sm);card.appendChild(h);
-  const big=document.createElement('div');big.className='tbig';const bl=document.createElement('span');bl.textContent=left>=0?'남은 예산':'예산 초과';const bv=document.createElement('b');bv.className='px'+(left<0?' neg':'');bv.textContent=won(Math.abs(left));big.append(bl,bv);card.appendChild(big);
-  const bar=document.createElement('div');bar.className='pbar';bar.innerHTML='<i></i><span></span>';card.appendChild(bar);setBar(bar,sel.budget?sp/sel.budget:0,`${won(sp)} / ${won(sel.budget)}`);
+  const h=document.createElement('h2');h.textContent=`${stampOf(sel).icon} ${sel.name} `;const sm=document.createElement('small');sm.textContent=`${+sel.start.slice(5,7)}/${+sel.start.slice(8)}~${+sel.end.slice(5,7)}/${+sel.end.slice(8)} · `+(st==='soon'?`D-${dDiff(sel.start,today)}`:st==='now'?`여행 중 ${dDiff(today,sel.start)+1}일차`:'다녀옴');h.appendChild(sm);card.appendChild(h);
+  const big=document.createElement('div');big.className='tbig';const bl=document.createElement('span');bl.textContent=!sel.budget?'쓴 돈':left>=0?'남은 예산':'예산 초과';const bv=document.createElement('b');bv.className='px'+(sel.budget&&left<0?' neg':'');bv.textContent=won(sel.budget?Math.abs(left):sp);big.append(bl,bv);card.appendChild(big);
+  if(sel.budget){const bar=document.createElement('div');bar.className='pbar';bar.innerHTML='<i></i><span></span>';card.appendChild(bar);setBar(bar,sp/sel.budget,`${won(sp)} / ${won(sel.budget)}`)}
   if(st==='now'&&left>0){const dl=dDiff(sel.end,today)+1,todaySp=ex.filter(e=>e.date===today).reduce((s,e)=>s+e.amount,0),per=Math.floor((left+todaySp)/dl/100)*100;const p=document.createElement('p');p.className='hint tperday';p.textContent=`남은 일정 ${dl}일 · 하루 ${won(per)}씩 쓸 수 있어요 · 오늘 ${won(todaySp)} 씀`;card.appendChild(p)}
   const sums=document.createElement('div');sums.className='tsums';for(const [k,lab] of TSUB){const v=ex.filter(e=>e.sub===k).reduce((s,e)=>s+e.amount,0);if(!v)continue;const c=document.createElement('span');c.textContent=`${lab} ${man(v)}`;sums.appendChild(c)}if(sums.children.length)card.appendChild(sums);
   // add form
-  const f=document.createElement('form');f.className='tadd';f.autocomplete='off';const ft=document.createElement('b');ft.textContent='여행 지출 적기';
-  const date=document.createElement('input');date.type='date';date.className='field';date.setAttribute('aria-label','날짜');date.value=today>sel.end?sel.end:today;
-  const place=document.createElement('input');place.className='field';place.placeholder='어디서? (예: 흑돼지집)';place.setAttribute('aria-label','사용처');place.maxLength=40;
+  const ed=tEditEx?ex.find(e=>e.id===tEditEx):null;if(tEditEx&&!ed)tEditEx=null;if(ed){tSub=ed.sub;tMethod=ed.method}
+  const f=document.createElement('form');f.className='tadd'+(ed?' editing':'');f.autocomplete='off';const ft=document.createElement('b');ft.textContent=ed?'여행 지출 수정':'여행 지출 적기';
+  const date=document.createElement('input');date.type='date';date.className='field';date.setAttribute('aria-label','날짜');date.value=ed?ed.date:today>sel.end?sel.end:today;
+  const place=document.createElement('input');place.className='field';place.placeholder='어디서? (예: 흑돼지집)';place.setAttribute('aria-label','사용처');place.maxLength=40;if(ed)place.value=ed.place||'';
   const r1=document.createElement('div');r1.className='row';r1.append(date,place);
   const subs=document.createElement('div');subs.className='seg tsub';for(const [k,lab] of TSUB){const b=document.createElement('button');b.type='button';b.textContent=lab;b.setAttribute('aria-pressed',String(tSub===k));b.onclick=()=>{tSub=k;subs.querySelectorAll('button').forEach((x,i)=>x.setAttribute('aria-pressed',String(TSUB[i][0]===k)))};subs.appendChild(b)}
-  const amt=document.createElement('input');amt.className='field amt';amt.inputMode='numeric';amt.placeholder='금액';amt.setAttribute('aria-label','금액');amt.addEventListener('input',()=>{const n=parseInt(amt.value.replace(/[^0-9]/g,''),10)||0;amt.value=n?n.toLocaleString('ko-KR'):''});
+  const amt=document.createElement('input');amt.className='field amt';amt.inputMode='numeric';amt.placeholder='금액';amt.setAttribute('aria-label','금액');if(ed)amt.value=ed.amount.toLocaleString('ko-KR');amt.addEventListener('input',()=>{const n=parseInt(amt.value.replace(/[^0-9]/g,''),10)||0;amt.value=n?n.toLocaleString('ko-KR'):''});
   if(!tMethod)tMethod=METHODS[0];const ms=document.createElement('div');ms.className='seg tmeth';for(const m of METHODS){const b=document.createElement('button');b.type='button';b.dataset.m=m;const mm=/^(.+)(\(.+\))$/.exec(m);if(mm){b.append(mm[1]);const sm=document.createElement('small');sm.textContent=mm[2];b.appendChild(sm)}else b.textContent=m;b.setAttribute('aria-pressed',String(tMethod===m));b.onclick=()=>{tMethod=m;ms.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.m===m)))};ms.appendChild(b)}
-  const memo=document.createElement('input');memo.className='field';memo.placeholder='메모 (선택)';memo.setAttribute('aria-label','메모');memo.maxLength=60;
-  const sb2=document.createElement('button');sb2.className='btn';sb2.type='submit';sb2.textContent='여행 지출 기록';
-  f.append(ft,r1,subs,amt,ms,memo,sb2);
+  const memo=document.createElement('input');memo.className='field';memo.placeholder='메모 (선택)';memo.setAttribute('aria-label','메모');memo.maxLength=60;if(ed)memo.value=ed.memo||'';
+  const sb2=document.createElement('button');sb2.className='btn';sb2.type='submit';sb2.textContent=ed?'수정 저장':'여행 지출 기록';
+  const brow=document.createElement('div');brow.className='row';brow.appendChild(sb2);if(ed){const cx=document.createElement('button');cx.type='button';cx.className='btn gray';cx.style.flex='0 0 auto';cx.textContent='취소';cx.onclick=()=>{tEditEx=null;renderTrip()};brow.appendChild(cx)}
+  f.append(ft,r1,subs,amt,ms,memo,brow);
   f.onsubmit=e=>{e.preventDefault();const a=parseInt(amt.value.replace(/[^0-9]/g,''),10)||0;if(!a){toast('금액을 넣어주세요');amt.focus();return}
+    if(ed){const up={cat:`trip.${sel.id}.${tSub}`,place:place.value.trim(),amount:a,method:tMethod,memo:memo.value.trim(),date:date.value||ed.date};Object.assign(ed,up,{sub:tSub});const orig=S.tripEx.find(y=>y.id===ed.id);if(orig)Object.assign(orig,up,{sub:tSub});
+      write(()=>sb.from('expenses').update({...up,updated_at:new Date().toISOString()}).eq('id',ed.id),'수정했어요');tEditEx=null;tOpenEx=null;render();return}
     const rec={id:crypto.randomUUID(),cat:`trip.${sel.id}.${tSub}`,place:place.value.trim(),amount:a,method:tMethod,memo:memo.value.trim(),date:date.value||today};
     S.tripEx.push({...rec,tid:sel.id,sub:tSub,at:new Date().toISOString()});write(()=>sb.from('expenses').insert(rec));play('coin');
     const nl=sel.budget-tripSpent(sel.id);toast(nl>=0?`여행 예산 ${won(nl)} 남았어요`:`여행 예산 ${won(-nl)} 초과!`);if(nl<0&&nl+a>=0)setTimeout(()=>play('alert'),300);render()};
@@ -387,8 +416,8 @@ function renderTrip(){const t=ongoing();$('tripTag').hidden=!t;if(t)$('tripTag')
   for(const x of ex){const r=document.createElement('div');r.className='lrow'+(tOpenEx===x.id?' open':'');const dd=document.createElement('span');dd.className='d';dd.textContent=shortDate(x.date);const dot=document.createElement('span');dot.className='dot';dot.style.background='var(--sky)';
     const tt=document.createElement('div');tt.className='t';const b=document.createElement('b');b.textContent=x.place||(TSUB.find(s=>s[0]===x.sub)||TSUB[5])[1];const s2=document.createElement('span');s2.textContent=`${(TSUB.find(s=>s[0]===x.sub)||TSUB[5])[1]} · ${x.method}${x.memo?' · '+x.memo:''}`;tt.append(b,s2);
     const a=document.createElement('span');a.className='a';a.textContent=x.amount.toLocaleString('ko-KR');
-    const acts=document.createElement('div');acts.className='acts';const del=document.createElement('button');del.textContent='삭제';del.onclick=()=>{if(!del.dataset.c){del.dataset.c='1';del.textContent='정말?';del.className='danger';setTimeout(()=>{if(del.isConnected){delete del.dataset.c;del.textContent='삭제';del.className=''}},3000);return}
-      S.tripEx=S.tripEx.filter(y=>y.id!==x.id);tOpenEx=null;write(()=>sb.from('expenses').delete().eq('id',x.id),'삭제했어요');render()};acts.append(del);
+    const acts=document.createElement('div');acts.className='acts';const eb2=document.createElement('button');eb2.textContent='수정';eb2.onclick=()=>{tEditEx=x.id;tOpenEx=null;renderTrip();const fm=document.querySelector('.tadd');if(fm)fm.scrollIntoView({block:'center'})};const del=document.createElement('button');del.textContent='삭제';del.onclick=()=>{if(!del.dataset.c){del.dataset.c='1';del.textContent='정말?';del.className='danger';setTimeout(()=>{if(del.isConnected){delete del.dataset.c;del.textContent='삭제';del.className=''}},3000);return}
+      S.tripEx=S.tripEx.filter(y=>y.id!==x.id);tOpenEx=null;if(tEditEx===x.id)tEditEx=null;write(()=>sb.from('expenses').delete().eq('id',x.id),'삭제했어요');render()};acts.append(eb2,del);
     r.append(dd,dot,tt,a,acts);r.tabIndex=0;r.setAttribute('role','button');const tg=()=>{tOpenEx=tOpenEx===x.id?null:x.id;renderTrip()};r.addEventListener('click',e=>{if(e.target.closest('button'))return;tg()});r.addEventListener('keydown',e=>{if(e.target===r&&(e.key==='Enter'||e.key===' ')){e.preventDefault();tg()}});list.appendChild(r)}
   card.appendChild(list);
   const tools=document.createElement('div');tools.className='row tools';const eb=document.createElement('button');eb.className='btn gray mini';eb.type='button';eb.textContent='✏️ 여행 수정';eb.onclick=()=>tOpen(sel);
