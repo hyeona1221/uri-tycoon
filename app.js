@@ -170,14 +170,16 @@ babyPose(babyRest());
 ['assets/choa_lie.png','assets/choa_sit.png','assets/chansol_sit.png','assets/chansol_crawl.png','assets/chansol_sleep.png'].forEach(src=>{const i=new Image();i.src=src});
 function wifeLines(){if(Date.now()<praiseUntil)return ['대표님 칭찬 도장!',praiseMsg];const left=surplus(ym),B=budgets(ym),d=dailyCalc();
   if(left<0)return ['생활비 초과!','금고 열어주세요'];
-  const over=DEPTS.find(x=>B[x.id]&&deptSpent(ym,x.id)>B[x.id]);if(over)return [over.n,'한도 초과!'];
-  {const pend=allAdv().filter(x=>advLeft(x)>0).sort((a,b)=>a.date.localeCompare(b.date))[0];if(pend&&pend.date<today)return [`${pend.place||'정산'}에서`,`${man(advLeft(pend))} 받을 차례!`]}
+  const over=DEPTS.find(x=>B[x.id]&&deptSpent(ym,x.id)>B[x.id]);if(over)return [over.n.split('/')[0],'한도 초과!'];
+  {const pend=allAdv().filter(x=>advLeft(x)>0).sort((a,b)=>a.date.localeCompare(b.date))[0];if(pend&&pend.date<today)return [`${(pend.place||'정산').slice(0,7)}에서`,`${man(advLeft(pend))} 받을 차례!`]}
   if(S.noSpend.includes(today))return ['오늘 무지출','달성 중! 💎'];
   if(FIXED.length&&FIXED.every(f=>M(ym).paid?.[f.id])&&!d.todaySpent)return ['고정비 결재','전부 완료!'];
   if(!d.todaySpent)return ['오늘은 아직','무지출이에요!'];
-  if(d.left<0)return [`오늘 권장보다 ${man(-d.left)} 더 썼어요`,'이번 달은 아직 여유!'];
+  if(d.left<0)return [`오늘 ${man(-d.left)} 더 씀`,'이번 달은 여유!'];
   return ['오늘 남은 예산',won(d.left)]}
-function drawScene(){const left=surplus(ym);{const wb=$('wifeBub');wb.textContent='';wifeLines().forEach((t,i)=>{if(i)wb.appendChild(document.createElement('br'));wb.appendChild(document.createTextNode(t))})}const bo=$('bossBub');bo.textContent='';bo.classList.toggle('grow',role==='boss');const bb=document.createElement('div');bo.appendChild(bb);const lines=role==='boss'?bossLines():left>=0?['이번 달 남은 돈',won(left)+'!','아껴 쓰자!']:['이번 달',won(-left)+' 초과!','금고에서 채우자!'];lines.forEach((t,i)=>{if(i)bb.appendChild(document.createElement('br'));const sp=document.createElement('span');sp.textContent=t;if(i===1){sp.style.color=role==='boss'?'#284f91':left>=0?'#2f7d2b':'#d2402f';sp.style.fontSize='1.15em'}bb.appendChild(sp)});$('vaultTag').textContent=Math.round(vaultNow()/10000).toLocaleString('ko-KR')+'만원'}
+/* 말풍선 글자가 넘치면 글자 크기를 조금씩 줄여서 말풍선 안에 맞춤 */
+function fitBub(el){el.style.fontSize='';const sp=el.firstElementChild;if(!el.clientWidth||!sp)return;const fits=()=>{const a=el.getBoundingClientRect(),b=sp.getBoundingClientRect();return b.height<=a.height-4&&b.width<=a.width-6};let f=1;while(f>.6&&!fits()){f-=.06;el.style.fontSize=`calc(1.55cqw * ${f.toFixed(2)})`}}
+function drawScene(){const left=surplus(ym);{const wb=$('wifeBub');wb.textContent='';const sp=document.createElement('span');wifeLines().forEach((t,i)=>{if(i)sp.appendChild(document.createElement('br'));sp.appendChild(document.createTextNode(t))});wb.appendChild(sp);fitBub(wb)}const bo=$('bossBub');bo.textContent='';bo.classList.toggle('grow',role==='boss');const bb=document.createElement('div');bo.appendChild(bb);const lines=role==='boss'?bossLines():left>=0?['이번 달 남은 돈',won(left)+'!','아껴 쓰자!']:['이번 달',won(-left)+' 초과!','금고에서 채우자!'];lines.forEach((t,i)=>{if(i)bb.appendChild(document.createElement('br'));const sp=document.createElement('span');sp.textContent=t;if(i===1){sp.style.color=role==='boss'?'#284f91':left>=0?'#2f7d2b':'#d2402f';sp.style.fontSize='1.15em'}bb.appendChild(sp)});$('vaultTag').textContent=Math.round(vaultNow()/10000).toLocaleString('ko-KR')+'만원'}
 /* ---------- dept icons ---------- */
 function deptIcon(c,d){const x=c.getContext('2d');c.width=14;c.height=14;x.fillStyle='#000';x.fillRect(2,2,10,10);x.fillStyle=d.c;x.fillRect(3,3,8,8);x.fillStyle='rgba(255,255,255,.55)';x.fillRect(3,3,8,2);x.fillStyle='#fff';x.font='bold 7px monospace';x.fillText(String(DEPTS.indexOf(d)+1%10),DEPTS.indexOf(d)>=9?2:5,10)}
 function deptGrid(el,onPick,selected){el.textContent='';for(const d of DEPTS){const b=document.createElement('button');b.type='button';b.className='dept';b.setAttribute('aria-pressed',String(selected===d.id));const c=document.createElement('canvas');deptIcon(c,d);const t=document.createElement('b');t.textContent=d.n;b.title=`${d.n} [${d.team}]`;b.append(c,t);b.onclick=()=>onPick(d.id);el.appendChild(b)}}

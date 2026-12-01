@@ -377,3 +377,4 @@ button,input,select,label,[role="button"],.tab,.role{touch-action:manipulation}
 .lvl{min-width:0}.lvl .xp{flex:1 1 auto;min-width:0;overflow:hidden}.lvl .xp i{flex:0 1 5px;min-width:2px}.rank{flex:none}
 #fMethod button small{font-size:.78em;letter-spacing:-.06em}
 @media (max-width:340px){#fMethod button small{display:block;font-size:.72em;line-height:1}}
+#wifeBub{padding:0 .5cqw!important}
