@@ -1,10 +1,11 @@
 // 우리집 자산관리(주) 서비스 워커: 앱 화면 파일만 저장해서 빠르게 열고, 돈 데이터(Supabase)는 저장하지 않음
-const VERSION = 'v37';
+const VERSION = 'v38';
 const CACHE = 'uri-tycoon-' + VERSION;
 const SHELL = [
   './', './index.html', './style.css', './app.js', './config.js', './manifest.json',
   './assets/office.webp', './assets/choa_sleep.png', './assets/choa_lie.png', './assets/choa_sit.png',
   './assets/chansol_crawl.png', './assets/chansol_sit.png', './assets/chansol_sleep.png',
+  './assets/trip_pack.webp', './assets/trip_summer.webp', './assets/trip_winter.webp',
   './icons/icon-192.png', './icons/icon-512.png'
 ];
 self.addEventListener('install', e => {

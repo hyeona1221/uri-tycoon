@@ -14,7 +14,7 @@
 <title>우리집 자산관리(주)</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=Noto+Sans+KR:wght@400;500;700&family=VT323&display=swap">
-<link rel="stylesheet" href="style.css?v=37">
+<link rel="stylesheet" href="style.css?v=38">
 </head>
 <body>
 <div class="lock" id="lock">
@@ -59,6 +59,15 @@
   </header>
 
 
+  <div class="modesw frame" role="tablist" aria-label="화면 고르기">
+    <button type="button" class="mode" role="tab" data-m="office" aria-selected="true">🏢 사무실</button>
+    <button type="button" class="mode" role="tab" data-m="trip" aria-selected="false">✈️ 여행</button>
+  </div>
+  <section class="tripscene" id="tripScene" aria-label="여행 장면" hidden>
+    <img id="tripImg" src="assets/trip_pack.webp" alt="" width="1024" height="768">
+    <div class="tbub" id="tripBub"></div>
+  </section>
+
   <section class="scene" id="scene" aria-label="우리집 자산관리 사무실">
     <div class="stage" id="stage">
     <img src="assets/office.webp" alt="도트 사무실: 컴퓨터 앞 에이스 사원, 큰 책상의 대표이사, 매트 위 신입사원, 침대에서 자는 인턴 초아, 이월 금고" width="1024" height="275">
@@ -70,12 +79,29 @@
     <div id="tod" aria-hidden="true"></div><div id="lampGlow" aria-hidden="true"></div>
     <canvas id="fx" width="512" height="138" aria-hidden="true"></canvas>
     <div class="cover tag gold" id="payTag" style="left:1%;top:3%;width:9%;height:12%" hidden>💰 월급날!</div>
+    <button type="button" class="cover tag gold triptag" id="tripTag" style="left:11%;top:3%;width:11%;height:12%" hidden>출장 중 ✈️</button>
     <div class="cover bub" id="wifeBub" style="left:23.9%;top:24.6%;width:15.4%;height:21.4%">내 적금이랑 생활비<br>결재 올립니다!</div>
     <div class="cover bub" style="left:63.6%;top:13.3%;width:14.1%;height:25%" id="bossBub">이번 달 생활비<br>100~120만 원!<br>아껴 쓰자!</div>
     <button class="sound cover" id="soundBtn" aria-pressed="true" style="left:85.6%;top:2%;width:13.6%;height:14.4%">소리 ON</button>
     <div class="cover tag gold" style="left:52.6%;top:63.6%;width:8.4%;height:14%" id="vaultTag">0원</div>
     </div>
   </section>
+
+  <div id="tripView" hidden>
+    <section class="paper card">
+      <div class="tripchips" id="tripChips" role="tablist" aria-label="여행 고르기"></div>
+      <button class="btn blue" id="tNewBtn" type="button">+ 새 여행</button>
+      <form id="tForm" class="vform" hidden autocomplete="off">
+        <b id="tFormTitle">새 여행</b>
+        <input class="field" id="tName" placeholder="여행 이름 (예: 제주 가족여행)" aria-label="여행 이름" maxlength="20">
+        <div class="row"><label class="tl">가는 날<input class="field" id="tStart" type="date"></label><label class="tl">오는 날<input class="field" id="tEnd" type="date"></label></div>
+        <input class="field amt" id="tBudget" inputmode="numeric" placeholder="여행 예산" aria-label="여행 예산">
+        <div class="seg" id="tTheme" role="group" aria-label="여행 그림"><button type="button" data-t="summer" aria-pressed="true">☀️ 여름 휴가</button><button type="button" data-t="winter" aria-pressed="false">❄️ 겨울 휴가</button></div>
+        <div class="row"><button class="btn" type="submit" id="tSave">여행 만들기</button><button class="btn gray" type="button" id="tCancel" style="flex:0 0 auto">취소</button></div>
+      </form>
+    </section>
+    <div id="tripDetail"></div>
+  </div>
 
   <div class="roles frame" role="tablist" aria-label="누구의 화면">
     <button class="role" role="tab" data-r="wife" aria-selected="true">아내탭 (사원)</button>
@@ -363,7 +389,7 @@
 </div>
 <div class="toast" id="toast" role="status"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js"></script>
-<script src="config.js?v=37"></script>
-<script src="app.js?v=37"></script>
+<script src="config.js?v=38"></script>
+<script src="app.js?v=38"></script>
 </body>
 </html>
