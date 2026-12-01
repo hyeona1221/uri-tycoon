@@ -33,7 +33,45 @@ const sb=window.supabase.createClient(CFG.url,CFG.key,{auth:{persistSession:true
 let S={expenses:[],pocket:[],tripEx:[],months:{},noSpend:[],sound:true};
 try{S.sound=localStorage.getItem('uri-sound')!=='off'}catch(e){}
 const M=m=>(S.months[m]||(S.months[m]={received:0,paid:{}}));
-let loaded=false;
+let loaded=false,offline=false;
+const rowOf=r=>({id:r.id,date:r.date,cat:r.cat,place:r.place||'',amount:r.amount,method:r.method==='우리은행'?'우리(행복카드)':r.method,/* 예전 '우리은행' 기록은 새 이름으로 보여줌 */memo:r.memo||'',at:r.created_at||new Date().toISOString(),by:r.created_by});
+function splitRows(rows){S.expenses=rows.filter(r=>r.cat!=='pocket'&&!/^trip\./.test(r.cat));S.pocket=rows.filter(r=>r.cat==='pocket');S.tripEx=rows.filter(r=>/^trip\./.test(r.cat)).map(r=>{const [,tid,sub]=r.cat.split('.');return {...r,tid,sub}})}
+/* ---------- 오프라인 보관함: 인터넷이 끊겼을 때 저장할 내용을 폰에 보관했다가 연결되면 순서대로 올림 ---------- */
+const OUTBOX='uri-outbox';
+const obGet=()=>{try{const v=JSON.parse(localStorage.getItem(OUTBOX));return Array.isArray(v)?v:[]}catch(e){return []}};
+const obSet=v=>{try{localStorage.setItem(OUTBOX,JSON.stringify(v))}catch(e){}netBadge()};
+const isNetErr=e=>!navigator.onLine||/fetch|network|load failed|timeout|offline|ECONN|502|503|504/i.test(String(e&&(e.message||e.details||e))+String(e&&e.status||''));
+function runOp(op){const q=sb.from(op.t);
+  if(op.k==='ins')return q.insert(op.rows);
+  if(op.k==='upd')return q.update({...op.data,updated_at:new Date().toISOString()}).eq(op.col,op.val);
+  if(op.k==='del')return q.delete().eq(op.col,op.val);
+  if(op.k==='month')return applyMonthPatch(op.m,op.patch);
+  return Promise.resolve({error:null})}
+function queueOp(op,quiet){const ob=obGet();ob.push({...op,qid:crypto.randomUUID(),qat:Date.now()});obSet(ob);if(!quiet){toast('인터넷이 끊겨서 폰에 보관했어요. 연결되면 자동으로 올라가요');offline=true;netBadge()}}
+async function dbOp(op,okMsg){if(obGet().length){queueOp(op,navigator.onLine&&!offline);flushSoon();return}
+  try{const {error}=await runOp(op);if(error)throw error;if(okMsg)toast(okMsg)}
+  catch(e){console.error(e);if(isNetErr(e)){queueOp(op);return}toast('저장하지 못했어요. 다시 시도해주세요');scheduleReload()}}
+let flushing=false,flushT=0;const flushSoon=()=>{clearTimeout(flushT);flushT=setTimeout(flushOutbox,1500)};
+async function flushOutbox(){if(flushing)return;let ob=obGet();if(!ob.length){netBadge();return}flushing=true;let sent=0;
+  try{while(ob.length){const op=ob[0];let r;try{r=await runOp(op)}catch(e){r={error:e}}
+      if(r&&r.error){if(isNetErr(r.error)){offline=true;break}console.error('보관함 항목을 올리지 못해 건너뜀',op,r.error)}else sent++;
+      ob=obGet().filter(x=>x.qid!==op.qid);obSet(ob)}
+    if(!ob.length&&sent){offline=false;toast(`보관해둔 ${sent}건을 올렸어요`);scheduleReload()}}
+  finally{flushing=false;netBadge()}}
+function overlayOutbox(){for(const op of obGet()){
+  if(op.t==='expenses'){const all=[...S.expenses,...S.pocket,...S.tripEx];let rows=all;
+    if(op.k==='ins')for(const r of [].concat(op.rows))if(!rows.some(x=>x.id===r.id))rows=[...rows,rowOf(r)];
+    if(op.k==='upd')rows=rows.map(x=>x[op.col]===op.val?rowOf({...x,created_at:x.at,...op.data}):x);
+    if(op.k==='del')rows=rows.filter(x=>x[op.col]!==op.val);
+    if(rows!==all)splitRows(rows.map(x=>({...x,tid:undefined,sub:undefined})))}
+  else if(op.t==='no_spend'){if(op.k==='ins'){const d=[].concat(op.rows)[0].date;if(!S.noSpend.includes(d))S.noSpend.push(d)}if(op.k==='del')S.noSpend=S.noSpend.filter(d=>d!==op.val)}
+  else if(op.k==='month'){const m=M(op.m),paid={...(m.paid||{})};for(const kv of op.patch.keys){if(kv.length<2)delete paid[kv[0]];else paid[kv[0]]=kv[1]}m.paid=paid;if(op.patch.recv!==null)m.received=op.patch.recv}}}
+function loadCache(){let c=null;try{c=JSON.parse(localStorage.getItem('uri-cache'))}catch(e){}if(!c)return false;
+  splitRows(c.e.map(rowOf));S.months={};S.base={};for(const r of c.mo){S.months[r.ym]={received:r.received,paid:r.paid||{}};S.base[r.ym]=JSON.parse(JSON.stringify(S.months[r.ym]))}
+  S.noSpend=c.ns.map(r=>r.date);FIXED=c.fx.map(r=>({id:r.id,n:r.name,w:r.due,a:r.amount}));overlayOutbox();loaded=true;offline=true;return true}
+function netBadge(){const n=obGet().length,b=document.getElementById('netBadge');if(!b)return;b.hidden=!n&&!offline;b.textContent=n?`📴 보관 중 ${n}건 · 연결되면 자동 저장`:'📴 오프라인 · 마지막으로 받은 내용이에요'}
+window.addEventListener('online',()=>{offline=false;flushOutbox();scheduleReload()});window.addEventListener('offline',()=>{offline=true;netBadge()});
+setInterval(()=>{if(obGet().length&&navigator.onLine)flushOutbox()},20000);
 async function loadAll(){
   {const {data:{session},error}=await sb.auth.getSession();if(!session||error){const r=await sb.auth.refreshSession();if(r.error||!r.data.session)throw r.error||new Error('no session')}}
   const [e,mo,ns,fx]=await Promise.all([
@@ -42,12 +80,13 @@ async function loadAll(){
     sb.from('no_spend').select('date'),
     sb.from('fixed_items').select('*').eq('active',true).order('sort')]);
   const err=e.error||mo.error||ns.error||fx.error;if(err)throw err;
-  {const rows=e.data.map(r=>({id:r.id,date:r.date,cat:r.cat,place:r.place,amount:r.amount,method:r.method==='우리은행'?'우리(행복카드)':r.method,/* 예전 '우리은행' 기록은 새 이름으로 보여줌 */memo:r.memo,at:r.created_at,by:r.created_by}));
+  {const rows=e.data.map(rowOf);
    /* cat 'pocket' = 남편 용돈 지출. 생활비 계산에 절대 섞이지 않게 여기서 따로 떼어둠 */
    /* cat 'trip.<여행id>.<분류>' = 여행 지출. 생활비와 완전히 따로 */
-   S.expenses=rows.filter(r=>r.cat!=='pocket'&&!/^trip\./.test(r.cat));S.pocket=rows.filter(r=>r.cat==='pocket');S.tripEx=rows.filter(r=>/^trip\./.test(r.cat)).map(r=>{const [,tid,sub]=r.cat.split('.');return {...r,tid,sub}})}
+   splitRows(rows)}
   S.months={};S.base={};for(const r of mo.data){S.months[r.ym]={received:r.received,paid:r.paid||{}};S.base[r.ym]=JSON.parse(JSON.stringify(S.months[r.ym]))}
   S.noSpend=ns.data.map(r=>r.date);
+  S.raw={e:e.data,mo:mo.data,ns:ns.data,fx:fx.data};
   FIXED=fx.data.map(r=>({id:r.id,n:r.name,w:r.due,a:r.amount}));
   /* 하나은행 적금 30만 → 20만 + 10만 두 항목으로 분리 (한 번만, 합계는 그대로) */
   {const h=FIXED.find(f=>f.id==='hana');if(h&&h.a===300000&&!FIXED.some(f=>f.id==='hana2')){
@@ -58,7 +97,8 @@ async function loadAll(){
   /* 한 번만: 11/25 기간부터 금고 0원으로 시작 (그 전은 살아보기). 잔액 맞추기 기록은 지움 */
   if(ym>='2026-11'&&!Object.values(S.months).some(m=>m.paid&&'vstart' in m.paid)){const m=M('2026-11');const paid={...(m.paid||{}),vstart:true,v:(m.paid?.v||[]).filter(x=>!x.fix)};
     const {error}=await sb.from('months').upsert({ym:'2026-11',received:m.received||0,paid,updated_at:new Date().toISOString()});if(!error)m.paid=paid}
-  loaded=true;$('syncInfo').innerHTML='<span class="syncdot"></span>실시간 동기화 중 · 마지막 갱신 '+new Date().toLocaleTimeString('ko-KR');
+  overlayOutbox();try{localStorage.setItem('uri-cache',JSON.stringify({at:Date.now(),...S.raw}))}catch(err){}
+  loaded=true;offline=false;$('syncInfo').innerHTML='<span class="syncdot"></span>실시간 동기화 중 · 마지막 갱신 '+new Date().toLocaleTimeString('ko-KR');
 }
 let reloadT=0;
 function scheduleReload(){clearTimeout(reloadT);reloadT=setTimeout(async()=>{try{await loadAll();render()}catch(e){}},250)}
@@ -67,17 +107,19 @@ async function write(fn,okMsg){try{const {error}=await fn();if(error)throw error
    다른 폰에서 방금 저장한 도장·부수입 등을 예전 내용으로 덮어쓰지 않게 하기 위함 */
 const jeq=(a,b)=>JSON.stringify(a)===JSON.stringify(b),clone=v=>v===undefined?undefined:JSON.parse(JSON.stringify(v));
 const saveQ={};
+async function applyMonthPatch(m,patch,bp){const {data,error}=await sb.from('months').select('*').eq('ym',m);if(error)return {error};
+  const fresh=(data&&data[0])||{received:0,paid:{}},paid={...(fresh.paid||{})};for(const kv of patch.keys){if(kv.length<2)delete paid[kv[0]];else paid[kv[0]]=kv[1]}
+  const received=patch.recv!==null?patch.recv:fresh.received||0;
+  const r=await sb.from('months').upsert({ym:m,received,paid,updated_at:new Date().toISOString()});
+  if(!r.error){const cur=M(m);if(bp)for(const k of Object.keys(paid))if(!patch.keys.some(([pk])=>pk===k)&&jeq((cur.paid||{})[k],bp[k]))cur.paid={...(cur.paid||{}),[k]:paid[k]};S.base[m]={received,paid:clone(paid)}}
+  return r}
 function saveMonth(m){const loc=M(m),base=(S.base||(S.base={}))[m]||{received:0,paid:{}},lp=loc.paid||{},bp=base.paid||{};
   const keys=[...new Set([...Object.keys(lp),...Object.keys(bp)])].filter(k=>!jeq(lp[k],bp[k])),recvChanged=(loc.received||0)!==(base.received||0);
   if(!keys.length&&!recvChanged)return Promise.resolve();
-  const patch={keys:keys.map(k=>[k,clone(lp[k])]),recv:recvChanged?loc.received||0:null};
+  const patch={keys:keys.map(k=>k in lp?[k,clone(lp[k])]:[k]),recv:recvChanged?loc.received||0:null};
   S.base[m]={received:loc.received||0,paid:clone(lp)};
-  const run=()=>write(async()=>{const {data,error}=await sb.from('months').select('*').eq('ym',m);if(error)return {error};
-    const fresh=(data&&data[0])||{received:0,paid:{}},paid={...(fresh.paid||{})};for(const [k,v] of patch.keys){if(v===undefined)delete paid[k];else paid[k]=v}
-    const received=patch.recv!==null?patch.recv:fresh.received||0;
-    const r=await sb.from('months').upsert({ym:m,received,paid,updated_at:new Date().toISOString()});
-    if(!r.error){const cur=M(m);for(const k of Object.keys(paid))if(!patch.keys.some(([pk])=>pk===k)&&jeq((cur.paid||{})[k],bp[k]))cur.paid={...(cur.paid||{}),[k]:paid[k]};S.base[m]={received,paid:clone(paid)}}
-    return r});
+  const run=async()=>{if(obGet().length){queueOp({k:'month',m,patch},navigator.onLine&&!offline);flushSoon();return}
+    try{const r=await applyMonthPatch(m,patch,bp);if(r.error)throw r.error}catch(e){console.error(e);if(isNetErr(e)){queueOp({k:'month',m,patch});return}toast('저장하지 못했어요. 다시 시도해주세요');scheduleReload()}};
   return saveQ[m]=(saveQ[m]||Promise.resolve()).then(run,run)}
 let channel=null;
 function subscribe(){if(channel)return;channel=sb.channel('uri-all');for(const t of['expenses','months','no_spend','fixed_items'])channel.on('postgres_changes',{event:'*',schema:'public',table:t},scheduleReload);channel.subscribe()}
@@ -404,9 +446,9 @@ function renderTrip(){const t=ongoing();$('tripTag').hidden=!t;if(t)$('tripTag')
   f.append(ft,r1,subs,amt,ms,memo,brow);
   f.onsubmit=e=>{e.preventDefault();const a=parseInt(amt.value.replace(/[^0-9]/g,''),10)||0;if(!a){toast('금액을 넣어주세요');amt.focus();return}
     if(ed){const up={cat:`trip.${sel.id}.${tSub}`,place:place.value.trim(),amount:a,method:tMethod,memo:memo.value.trim(),date:date.value||ed.date};Object.assign(ed,up,{sub:tSub});const orig=S.tripEx.find(y=>y.id===ed.id);if(orig)Object.assign(orig,up,{sub:tSub});
-      write(()=>sb.from('expenses').update({...up,updated_at:new Date().toISOString()}).eq('id',ed.id),'수정했어요');tEditEx=null;tOpenEx=null;render();return}
+      dbOp({k:'upd',t:'expenses',data:{...up},col:'id',val:ed.id},'수정했어요');tEditEx=null;tOpenEx=null;render();return}
     const rec={id:crypto.randomUUID(),cat:`trip.${sel.id}.${tSub}`,place:place.value.trim(),amount:a,method:tMethod,memo:memo.value.trim(),date:date.value||today};
-    S.tripEx.push({...rec,tid:sel.id,sub:tSub,at:new Date().toISOString()});write(()=>sb.from('expenses').insert(rec));play('coin');
+    S.tripEx.push({...rec,tid:sel.id,sub:tSub,at:new Date().toISOString()});dbOp({k:'ins',t:'expenses',rows:rec});play('coin');
     const nl=sel.budget-tripSpent(sel.id);toast(nl>=0?`여행 예산 ${won(nl)} 남았어요`:`여행 예산 ${won(-nl)} 초과!`);if(nl<0&&nl+a>=0)setTimeout(()=>play('alert'),300);render()};
   card.appendChild(f);
   // list
@@ -417,13 +459,13 @@ function renderTrip(){const t=ongoing();$('tripTag').hidden=!t;if(t)$('tripTag')
     const tt=document.createElement('div');tt.className='t';const b=document.createElement('b');b.textContent=x.place||(TSUB.find(s=>s[0]===x.sub)||TSUB[5])[1];const s2=document.createElement('span');s2.textContent=`${(TSUB.find(s=>s[0]===x.sub)||TSUB[5])[1]} · ${x.method}${x.memo?' · '+x.memo:''}`;tt.append(b,s2);
     const a=document.createElement('span');a.className='a';a.textContent=x.amount.toLocaleString('ko-KR');
     const acts=document.createElement('div');acts.className='acts';const eb2=document.createElement('button');eb2.textContent='수정';eb2.onclick=()=>{tEditEx=x.id;tOpenEx=null;renderTrip();const fm=document.querySelector('.tadd');if(fm)fm.scrollIntoView({block:'center'})};const del=document.createElement('button');del.textContent='삭제';del.onclick=()=>{if(!del.dataset.c){del.dataset.c='1';del.textContent='정말?';del.className='danger';setTimeout(()=>{if(del.isConnected){delete del.dataset.c;del.textContent='삭제';del.className=''}},3000);return}
-      S.tripEx=S.tripEx.filter(y=>y.id!==x.id);tOpenEx=null;if(tEditEx===x.id)tEditEx=null;write(()=>sb.from('expenses').delete().eq('id',x.id),'삭제했어요');render()};acts.append(eb2,del);
+      S.tripEx=S.tripEx.filter(y=>y.id!==x.id);tOpenEx=null;if(tEditEx===x.id)tEditEx=null;dbOp({k:'del',t:'expenses',col:'id',val:x.id},'삭제했어요');render()};acts.append(eb2,del);
     r.append(dd,dot,tt,a,acts);r.tabIndex=0;r.setAttribute('role','button');const tg=()=>{tOpenEx=tOpenEx===x.id?null:x.id;renderTrip()};r.addEventListener('click',e=>{if(e.target.closest('button'))return;tg()});r.addEventListener('keydown',e=>{if(e.target===r&&(e.key==='Enter'||e.key===' ')){e.preventDefault();tg()}});list.appendChild(r)}
   card.appendChild(list);
   const tools=document.createElement('div');tools.className='row tools';const eb=document.createElement('button');eb.className='btn gray mini';eb.type='button';eb.textContent='✏️ 여행 수정';eb.onclick=()=>tOpen(sel);
   const db=document.createElement('button');db.className='btn gray mini';db.type='button';db.textContent='🗑 여행 삭제';db.onclick=()=>{if(!db.dataset.c){db.dataset.c='1';db.textContent=ex.length?`지출 ${ex.length}건도 지워져요. 정말?`:'정말 삭제?';setTimeout(()=>{if(db.isConnected){delete db.dataset.c;db.textContent='🗑 여행 삭제'}},3500);return}
     const ids=ex.map(e=>e.id);S.tripEx=S.tripEx.filter(e=>e.tid!==sel.id);const m=M(sel.p);m.paid={...(m.paid||{}),tr:(m.paid?.tr||[]).filter(x=>x.id!==sel.id)};saveMonth(sel.p);
-    if(ids.length)write(()=>Promise.all(ids.map(id=>sb.from('expenses').delete().eq('id',id))).then(rs=>({error:rs.find(r=>r.error)?.error||null})));tripSel=null;toast('여행을 삭제했어요');render()};
+    if(ids.length)(ids.forEach(id=>dbOp({k:'del',t:'expenses',col:'id',val:id})),toast(''));tripSel=null;toast('여행을 삭제했어요');render()};
   tools.append(eb,db);card.appendChild(tools);D.appendChild(card)}
 
 /* ---------- 대신 결제 (선결제 후 정산) ---------- */
@@ -470,7 +512,7 @@ function renderAdv(){const card=$('advCard'),list=allAdv().sort((a,b)=>(b.date+(
       acts.append(inp,ok)}
     else if(!ppl&&(x.back||[]).length){const un=document.createElement('button');un.textContent='받음 취소';un.onclick=()=>{saveAdv(x,y=>({...y,back:[]}));advOpenId=null;toast('받음을 취소했어요');render()};acts.append(un)}
     const del=document.createElement('button');del.textContent='삭제';del.onclick=()=>{if(!del.dataset.c){del.dataset.c='1';del.textContent='정말?';del.className='danger';setTimeout(()=>{if(del.isConnected){delete del.dataset.c;del.textContent='삭제';del.className=''}},3000);return}
-      const m=M(x.p);m.paid={...(m.paid||{}),a:(m.paid?.a||[]).filter(y=>y.id!==x.id)};saveMonth(x.p);if(x.expId&&S.expenses.some(e=>e.id===x.expId)){S.expenses=S.expenses.filter(e=>e.id!==x.expId);write(()=>sb.from('expenses').delete().eq('id',x.expId))}advOpenId=null;toast('삭제했어요 (내 몫 지출도 함께)');render()};
+      const m=M(x.p);m.paid={...(m.paid||{}),a:(m.paid?.a||[]).filter(y=>y.id!==x.id)};saveMonth(x.p);if(x.expId&&S.expenses.some(e=>e.id===x.expId)){S.expenses=S.expenses.filter(e=>e.id!==x.expId);dbOp({k:'del',t:'expenses',col:'id',val:x.expId})}advOpenId=null;toast('삭제했어요 (내 몫 지출도 함께)');render()};
     acts.append(del);r.append(dd,dot,t,a,acts);
     r.tabIndex=0;r.setAttribute('role','button');const tg=()=>{advOpenId=advOpenId===x.id?null:x.id;renderAdv()};r.addEventListener('click',e=>{if(e.target.closest('button,input'))return;tg()});r.addEventListener('keydown',e=>{if(e.target===r&&(e.key==='Enter'||e.key===' ')){e.preventDefault();tg()}});
     L.appendChild(r)}}
@@ -496,7 +538,7 @@ $('hpDate').value=today;
 $('hpAmt').addEventListener('input',e=>{const n=parseInt(e.target.value.replace(/[^0-9]/g,''),10)||0;e.target.value=n?n.toLocaleString('ko-KR'):''});
 $('hpForm').onsubmit=e=>{e.preventDefault();const amount=parseInt($('hpAmt').value.replace(/[^0-9]/g,''),10)||0;if(!amount){toast('금액을 입력해주세요');$('hpAmt').focus();return}
   const rec={id:crypto.randomUUID(),cat:'pocket',place:$('hpPlace').value.trim().slice(0,40),amount,method:'남편용돈',memo:$('hpMemo').value.trim().slice(0,60),date:$('hpDate').value||today};
-  S.pocket.push({...rec,at:new Date().toISOString()});write(()=>sb.from('expenses').insert(rec));play('coin');
+  S.pocket.push({...rec,at:new Date().toISOString()});dbOp({k:'ins',t:'expenses',rows:rec});play('coin');
   const left=POCKET-pocketOf(ym).reduce((s,x)=>s+x.amount,0);toast(left>=0?`용돈에서 ${won(amount)} 썼어요 · 남은 용돈 ${won(left)}`:`용돈 ${won(-left)} 초과!`);if(left<0)setTimeout(()=>play('alert'),300);
   $('hpForm').reset();$('hpDate').value=today;render()};
 function renderPocket(){if(role!=='boss')return;const list=pocketOf(ym).sort((a,b)=>(b.date+(b.at||'')).localeCompare(a.date+(a.at||''))),spent=list.reduce((s,x)=>s+x.amount,0),left=POCKET-spent;
@@ -509,7 +551,7 @@ function renderPocket(){if(role!=='boss')return;const list=pocketOf(ym).sort((a,
     const t=document.createElement('div');t.className='t';const b=document.createElement('b');b.textContent=x.place||'용돈 지출';const sp=document.createElement('span');sp.textContent='남편용돈'+(x.memo?' · '+x.memo:'');t.append(b,sp);
     const a=document.createElement('span');a.className='a';a.textContent=x.amount.toLocaleString('ko-KR');
     const acts=document.createElement('div');acts.className='acts';const del=document.createElement('button');del.textContent='삭제';
-    del.onclick=()=>{if(del.dataset.c){S.pocket=S.pocket.filter(y=>y.id!==x.id);render();write(()=>sb.from('expenses').delete().eq('id',x.id),'삭제했어요')}else{del.dataset.c='1';del.textContent='정말?';del.className='danger';setTimeout(()=>{if(del.isConnected){delete del.dataset.c;del.textContent='삭제';del.className=''}},3000)}};
+    del.onclick=()=>{if(del.dataset.c){S.pocket=S.pocket.filter(y=>y.id!==x.id);render();dbOp({k:'del',t:'expenses',col:'id',val:x.id},'삭제했어요')}else{del.dataset.c='1';del.textContent='정말?';del.className='danger';setTimeout(()=>{if(del.isConnected){delete del.dataset.c;del.textContent='삭제';del.className=''}},3000)}};
     acts.append(del);r.append(dd,dot,t,a,acts);rowToggle(r);L.appendChild(r)}}
 
 /* ---------- praise stamps (대표이사 칭찬 도장): months.paid.pr ---------- */
@@ -579,6 +621,45 @@ const isPayday=()=>QS.get('payday')==='1'||[20,25].includes(new Date().getDate()
 function applyTod(){const t=todNow(),st=$('stage');if(st.dataset.tod!==t){st.dataset.tod=t;drawDeco()}$('payTag').hidden=!isPayday()}
 applyTod();setInterval(applyTod,60000);
 setInterval(()=>{if(reduce||document.hidden||$('app').hidden||!isPayday())return;const t=performance.now();for(let i=0;i<2;i++)twinks.push({x:8+Math.random()*496,y:8+Math.random()*120,t0:t+i*180})},420);
+
+/* ---------- 기간 마감 결산 ---------- */
+function openClose(m){const C=$('closeBody');C.textContent='';const live=m===ym,st=vStart();
+  const recv=S.months[m]?.received||0,inc=incMonth(m),fx=fxTotal(),sp=spentOf(m),adj=monthAdj(m),an=advNet(m),sur=surplus(m),pv=ymShift(m,-1),psp=spentOf(pv),hasPv=monthsList().includes(pv)&&exOf(pv).length;
+  $('closeTitle').textContent=`${periodLabel(m,true)} ${live?'중간 점검':'결산'}`;
+  const big=document.createElement('div');big.className='cbig';const bl=document.createElement('span');bl.textContent=live?'지금까지 남은 돈':'남은 돈';const bv=document.createElement('b');bv.className='px '+(sur<0?'neg':'pos');bv.textContent=(sur>0?'+':'')+won(sur);big.append(bl,bv);C.appendChild(big);
+  const note=document.createElement('p');note.className='cnote';note.textContent=live?'기간이 끝나면 남은 돈이 금고로 들어가요.':m<st?'살아보기 기간이라 금고에는 안 들어갔어요.':sur>=0?`🪙 금고로 ${won(sur)} 이월! 지금 금고 ${won(vaultNow())}`:`금고에서 ${won(-sur)} 채웠어요. 지금 금고 ${won(vaultNow())}`;C.appendChild(note);
+  const kv=document.createElement('div');kv.className='kv';const rows=[['받은 돈',recv],...(inc?[['부수입',inc]]:[]),['고정비',-fx],['변동비',-sp],...(adj?[[adj>0?'금고에서 보탬':'금고로 옮김',adj]]:[]),...(an?[['대신 결제 (받을 돈)',-an]]:[])];
+  for(const [k,v] of rows){const a=document.createElement('div');a.textContent=k;const b=document.createElement('div');b.className='v';b.textContent=won(v);kv.append(a,b)}C.appendChild(kv);
+  const facts=document.createElement('ul');facts.className='cfacts';const add=t=>{const li=document.createElement('li');li.textContent=t;facts.appendChild(li)};
+  if(hasPv){const df=sp-psp;add(df===0?'변동비가 지난달과 같아요':`변동비가 지난달보다 ${man(Math.abs(df))} ${df<0?'줄었어요 👍':'늘었어요'}`)}
+  const top=DEPTS.map(d=>({d,v:exOf(m).filter(e=>e.cat===d.id).reduce((s,e)=>s+e.amount,0)})).filter(x=>x.v).sort((a,b)=>b.v-a.v).slice(0,3);if(top.length)add('많이 쓴 부서: '+top.map(x=>`${x.d.n} ${man(x.v)}`).join(', '));
+  const nsd=S.noSpend.filter(d=>periodOf(d)===m).length;add(`무지출 데이 ${nsd}일 💎`);
+  const B=budgets(m),ids=Object.keys(B);if(ids.length){const ok=ids.filter(id=>deptSpent(m,id)<=B[id]).length;add(`부서 한도 ${ids.length}개 중 ${ok}개 지킴`)}
+  C.appendChild(facts);$('closeOk').textContent=live?'닫기':'결산 도장 쾅!';$('closeOk').dataset.m=m;$('closeStamp').hidden=true;$('closeModal').hidden=false;$('closeOk').focus()}
+$('closeOk').onclick=()=>{const m=$('closeOk').dataset.m;if(m===ym){$('closeModal').hidden=true;return}
+  const st=$('closeStamp');st.hidden=false;st.classList.remove('thunk');void st.offsetWidth;st.classList.add('thunk');play('stamp');setTimeout(()=>{play('coin');burst(286,70,['#f2b632','#ffd96a'])},250);
+  try{const c=localStorage.getItem('uri-closed');if(!c||c<m)localStorage.setItem('uri-closed',m)}catch(e){}setTimeout(()=>{$('closeModal').hidden=true},reduce?300:1100)};
+$('closeModal').addEventListener('click',e=>{if(e.target===$('closeModal'))$('closeModal').hidden=true});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('closeModal').hidden)$('closeModal').hidden=true});
+function checkClose(){const pv=ymShift(ym,-1);let c=null;try{c=localStorage.getItem('uri-closed')}catch(e){}
+  if(c===null){try{localStorage.setItem('uri-closed',pv)}catch(e){}return}
+  if(c<pv&&pv>=vStart()&&monthsList().includes(pv))setTimeout(()=>{openClose(pv);play('fanfare')},600)}
+
+/* ---------- 월별 추이 그래프 ---------- */
+let trendSel=null;
+function renderTrend(){const box=$('trend');if(!box)return;box.textContent='';const ms=monthsList().filter(k=>k<=ym).slice(-6);
+  if(ms.length<2){const e=document.createElement('p');e.className='empty';e.textContent='두 달 이상 쌓이면 월별 변화가 그래프로 보여요.';box.appendChild(e);$('trendInfo').textContent='';return}
+  if(!trendSel||!ms.includes(trendSel))trendSel=ym;
+  const data=ms.map(m=>({m,sp:spentOf(m),sur:surplus(m)})),mxS=Math.max(1,...data.map(d=>d.sp)),mxA=Math.max(1,...data.map(d=>Math.abs(d.sur)));
+  const mk=(title,cls,fn)=>{const w=document.createElement('div');w.className='tchart '+cls;const h=document.createElement('b');h.className='tct';h.textContent=title;const plot=document.createElement('div');plot.className='tplot';
+    for(const d of data){const col=document.createElement('button');col.type='button';col.className='tcol'+(d.m===trendSel?' sel':'')+(d.m===ym?' live':'');fn(col,d);
+      const lb=document.createElement('span');lb.className='tlab';lb.textContent=`${+d.m.slice(5)}/25~`;col.appendChild(lb);
+      col.setAttribute('aria-label',`${periodLabel(d.m,true)} 변동비 ${won(d.sp)}, 남은 돈 ${won(d.sur)}`);col.dataset.m=d.m;col.onclick=()=>trendPick(d.m);col.onmouseenter=()=>trendPick(d.m);col.onfocus=()=>trendPick(d.m);plot.appendChild(col)}
+    w.append(h,plot);box.appendChild(w)};
+  mk('월별 변동비','spend',(col,d)=>{const bar=document.createElement('i');bar.className='tbar';bar.style.height=Math.max(2,d.sp/mxS*100)+'%';col.appendChild(bar);if(d.sp===mxS||d.m===ym){const v=document.createElement('em');v.textContent=man(d.sp);v.style.bottom=`calc(${d.sp/mxS*100}% + 18px)`;col.appendChild(v)}});
+  mk('월별 남은 돈 (+ 흑자 / − 적자)','sur',(col,d)=>{const bar=document.createElement('i');bar.className='tbar '+(d.sur<0?'neg':'pos');const hgt=Math.max(2,Math.abs(d.sur)/mxA*50);bar.style.height=hgt+'%';if(d.sur<0){bar.style.top='calc(50% - 9px)'}else{bar.style.bottom='calc(50% + 9px)'}col.appendChild(bar)});
+  trendPick(trendSel)}
+function trendPick(m){trendSel=m;document.querySelectorAll('#trend .tcol').forEach(c=>c.classList.toggle('sel',c.dataset.m===m));const sp=spentOf(m),sur=surplus(m);$('trendInfo').textContent=`${periodLabel(m,true)}${m===ym?' (진행 중)':''} · 변동비 ${won(sp)} · 남은 돈 ${sur>0?'+':''}${won(sur)}`}
 
 /* ---------- ledger search ---------- */
 const shortDate=d=>(d.slice(0,4)!==today.slice(0,4)?d.slice(2,4)+'.':'')+`${+d.slice(5,7)}/${+d.slice(8)}`;
@@ -654,21 +735,21 @@ function render(){
     const it=instOf(e),memo=(it?e.memo.replace(INST_RE,'').trim():e.memo||'').replace(/^\[대신결제\]\s*/,'');const t=document.createElement('div');t.className='t';const b=document.createElement('b');b.textContent=e.place||d.n;if(it){const tg=document.createElement('i');tg.className='itag';tg.textContent=`할부 ${it.k}/${it.n}`;b.append(' ',tg)}if(/^\[대신결제\]/.test(e.memo||'')){const tg=document.createElement('i');tg.className='itag adv';tg.textContent='🤝 대신결제';b.append(' ',tg)}const s=document.createElement('span');s.textContent=`${d.n} · ${e.method}${memo?' · '+memo:''}`;t.append(b,s);
     const a=document.createElement('span');a.className='a';a.textContent=e.amount.toLocaleString('ko-KR');
     const acts=document.createElement('div');acts.className='acts';const ed=document.createElement('button');ed.textContent='수정';ed.onclick=()=>startEdit(e);const del=document.createElement('button');del.textContent='삭제';
-    del.onclick=()=>{if(del.dataset.c){S.expenses=S.expenses.filter(x=>x.id!==e.id);render();write(()=>sb.from('expenses').delete().eq('id',e.id),'삭제했어요')}else{del.dataset.c='1';del.textContent='정말?';del.className='danger';setTimeout(()=>{if(del.isConnected){delete del.dataset.c;del.textContent='삭제';del.className=''}},3000)}};
+    del.onclick=()=>{if(del.dataset.c){S.expenses=S.expenses.filter(x=>x.id!==e.id);render();dbOp({k:'del',t:'expenses',col:'id',val:e.id},'삭제했어요')}else{del.dataset.c='1';del.textContent='정말?';del.className='danger';setTimeout(()=>{if(del.isConnected){delete del.dataset.c;del.textContent='삭제';del.className=''}},3000)}};
     acts.append(ed,del);
     if(it){const all=document.createElement('button');all.textContent='할부 전체 삭제';all.onclick=()=>{if(!all.dataset.c){all.dataset.c='1';all.textContent=`${it.n}건 모두 삭제?`;all.className='danger';setTimeout(()=>{if(all.isConnected){delete all.dataset.c;all.textContent='할부 전체 삭제';all.className=''}},3000);return}
-      const ids=S.expenses.filter(x=>{const y=instOf(x);return y&&y.g===it.g&&y.n===it.n}).map(x=>x.id);S.expenses=S.expenses.filter(x=>!ids.includes(x.id));render();write(()=>Promise.all(ids.map(id=>sb.from('expenses').delete().eq('id',id))).then(rs=>({error:rs.find(r=>r.error)?.error||null})),`할부 ${ids.length}건을 삭제했어요`)};acts.append(all)}
+      const ids=S.expenses.filter(x=>{const y=instOf(x);return y&&y.g===it.g&&y.n===it.n}).map(x=>x.id);S.expenses=S.expenses.filter(x=>!ids.includes(x.id));render();(ids.forEach(id=>dbOp({k:'del',t:'expenses',col:'id',val:id})),toast(`할부 ${ids.length}건을 삭제했어요`))};acts.append(all)}
     r.append(dd,dot,t,a,acts);rowToggle(r);L.appendChild(r)}
   // vault
   $('vaultBig').textContent=won(carry);
   const H=$('hist');H.textContent='';
   for(const m of monthsList().filter(k=>k<=ym).reverse()){const sp=surplus(m),im=incMonth(m);const r=document.createElement('div');r.className='hrow';const t=document.createElement('div');t.className='t';
     const b=document.createElement('b');b.textContent=periodLabel(m,true)+(m===ym?' (진행 중)':'')+(m<vStart()?' · 살아보기 (금고 제외)':'');const sub=document.createElement('span');sub.textContent=`받은 돈 ${man(S.months[m]?.received||0)}${im?` · 부수입 +${man(im)}`:''} · 고정비 ${man(-fxTotal())} · 변동비 ${man(-spentOf(m))}${monthAdj(m)?` · 금고 ${monthAdj(m)>0?'+':''}${man(monthAdj(m))}`:''}`;t.append(b,sub);
-    const a=document.createElement('span');a.className='a '+(sp<0?'neg':'pos');a.textContent=won(sp);r.append(t,a);H.appendChild(r)}
+    const a=document.createElement('span');a.className='a '+(sp<0?'neg':'pos');a.textContent=won(sp);r.append(t,a);r.tabIndex=0;r.setAttribute('role','button');r.onclick=()=>openClose(m);r.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openClose(m)}};H.appendChild(r)}
   drawSafe();
   $('fMethod').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(!$('fMethodCustom').value.trim()&&b.dataset.m===method)));
   if(role==='boss')renderBoss();
-  renderPlaces();renderPay();renderVault();renderDaily(avail);checkAch();renderPocket();renderPraise();renderAdv();renderTrip();checkPraise();drawDeco();
+  renderPlaces();renderPay();renderVault();renderDaily(avail);checkAch();renderPocket();renderPraise();renderAdv();renderTrip();renderTrend();checkPraise();drawDeco();
   drawScene();
 }
 function drawSafe(){const c=$('safeCv').getContext('2d');c.clearRect(0,0,40,40);c.fillStyle='#4b5262';c.fillRect(4,4,32,32);c.fillStyle='#6b7385';c.fillRect(6,6,28,28);c.fillStyle='#c9c9c9';c.fillRect(16,14,8,8);c.fillStyle='#888';c.fillRect(19,12,2,12);const n=Math.max(0,Math.min(12,Math.floor(vaultNow()/80000)));for(let i=0;i<n;i++){c.fillStyle='#f2b632';c.fillRect(8+(i%4)*6,32-Math.floor(i/4)*3,5,3)}}
@@ -686,6 +767,27 @@ function renderDaily(){const {todaySpent,dl,pool,per,left,pend}=dailyCalc();
 /* ---------- PDF report ---------- */
 function loadScript(src){return new Promise((res,rej)=>{if(window.html2pdf)return res();const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=rej;document.head.appendChild(s)})}
 const esc=t=>String(t??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+/* 전체 내역 백업 PDF: 모든 기간 요약 + 기간별 장부 + 금고·대신 결제·여행·남편 용돈 */
+function fullReportHTML(){const W=v=>esc(won(v)),row=(cells,cls='')=>`<tr class="${cls}">${cells.map(([v,n])=>`<td class="${n?'n':''}">${v}</td>`).join('')}</tr>`;
+  const ms=monthsList().filter(k=>k<=ym),st=vStart();
+  let o=`<div class="report"><h1>우리집 자산관리(주) 전체 내역</h1><div class="sub">백업 · 작성 ${esc(new Date().toLocaleString('ko-KR'))} · 기간 ${ms.length}개 · 지출 ${S.expenses.length}건</div>`;
+  o+=`<div class="grid"><div class="kpi"><span>이월 금고</span><b>${W(vaultNow())}</b></div><div class="kpi"><span>무지출 데이 누적</span><b>${new Set(S.noSpend).size}일</b></div></div>`;
+  o+=`<h3>기간별 요약</h3><table><tr><th>기간</th><th class="n">받은 돈</th><th class="n">부수입</th><th class="n">고정비</th><th class="n">변동비</th><th class="n">남은 돈</th></tr>`;
+  for(const m of [...ms].reverse())o+=row([[esc(periodLabel(m,true))+(m===ym?' (진행 중)':'')+(m<st?' · 살아보기':'')],[W(S.months[m]?.received||0),1],[W(incMonth(m)),1],[W(-fxTotal()),1],[W(-spentOf(m)),1],[W(surplus(m)),1]]);
+  o+='</table>';
+  for(const m of [...ms].reverse()){const ex=exOf(m).sort((a,b)=>a.date.localeCompare(b.date)),inc=incOf(m),adv=advOf(m);if(!ex.length&&!inc.length&&!adv.length)continue;
+    o+=`<h3>${esc(periodLabel(m))} 장부 · ${ex.length}건 · ${W(spentOf(m))}</h3><table><tr><th>날짜</th><th>사용처</th><th>부서</th><th>결제수단</th><th>메모</th><th class="n">금액</th></tr>`;
+    for(const e of ex){const d=DEPTS.find(x=>x.id===e.cat)||DEPTS[9];o+=row([[esc(e.date.slice(5))],[esc(e.place)],[esc(d.n)],[esc(e.method)],[esc(e.memo)],[esc(e.amount.toLocaleString('ko-KR')),1]])}
+    for(const x of inc)o+=row([[esc(x.date.slice(5))],[esc(x.place)],['부수입'],[x.to==='vault'?'금고로':'생활비로'],[esc(x.memo)],['+'+esc(x.amount.toLocaleString('ko-KR')),1]]);
+    for(const x of adv)o+=row([[esc(x.date.slice(5))],[esc(x.place)],['대신 결제'],[esc(x.method)],[`전체 ${esc(x.total.toLocaleString('ko-KR'))} · 내 몫 ${esc(x.mine.toLocaleString('ko-KR'))}${advLeft(x)?` · 받을 돈 ${esc(advLeft(x).toLocaleString('ko-KR'))}`:' · 정산 완료'}`],[esc(advOthers(x).toLocaleString('ko-KR')),1]]);
+    o+='</table>'}
+  const mv=allMoves().filter(x=>x.p>=st).sort((a,b)=>a.date.localeCompare(b.date));
+  if(mv.length){o+=`<h3>금고 입출금</h3><table><tr><th>날짜</th><th>구분</th><th>메모</th><th class="n">금액</th></tr>`+mv.map(x=>row([[esc(x.date)],[x.fix?'잔액 맞추기':x.type==='out'?'꺼냄':'채움'],[esc(x.memo)],[(x.type==='out'?'-':'+')+esc(x.amount.toLocaleString('ko-KR')),1]])).join('')+'</table>'}
+  const trips=allTrips().sort((a,b)=>a.start.localeCompare(b.start));
+  if(trips.length){o+=`<h3>여행</h3><table><tr><th>여행</th><th>날짜</th><th>여행지</th><th class="n">예산</th><th class="n">쓴 돈</th></tr>`+trips.map(t=>row([[esc(t.name)],[esc(t.start+' ~ '+t.end.slice(5))],[esc((t.abroad?'해외 · ':'국내 · ')+(t.dest||''))],[t.budget?W(t.budget):'-',1],[W(tripSpent(t.id)),1]])).join('')+'</table>';
+    for(const t of trips){const ex=S.tripEx.filter(e=>e.tid===t.id).sort((a,b)=>a.date.localeCompare(b.date));if(!ex.length)continue;o+=`<h3>✈ ${esc(t.name)} 지출</h3><table><tr><th>날짜</th><th>사용처</th><th>분류</th><th>결제수단</th><th>메모</th><th class="n">금액</th></tr>`+ex.map(e=>row([[esc(e.date.slice(5))],[esc(e.place)],[esc(((TSUB.find(x=>x[0]===e.sub)||TSUB[5])[1]).replace(/^\S+\s/,''))],[esc(e.method)],[esc(e.memo)],[esc(e.amount.toLocaleString('ko-KR')),1]])).join('')+'</table>'}}
+  if(S.pocket.length){o+=`<h3>남편 용돈 지출</h3><table><tr><th>날짜</th><th>사용처</th><th>메모</th><th class="n">금액</th></tr>`+[...S.pocket].sort((a,b)=>a.date.localeCompare(b.date)).map(e=>row([[esc(e.date)],[esc(e.place)],[esc(e.memo)],[esc(e.amount.toLocaleString('ko-KR')),1]])).join('')+'</table>'}
+  return o+'</div>'}
 function reportHTML(){
   const recv=M(ym).received||0,ex=exOf(ym),spent=spentOf(ym),adj=monthAdj(ym),left=surplus(ym),paid=M(ym).paid||{},h=paid.h||{},inc=incMonth(ym),incs=incOf(ym);
   const row=(cells,cls='')=>`<tr class="${cls}">${cells.map(([v,n])=>`<td class="${n?'n':''}">${v}</td>`).join('')}</tr>`;
@@ -709,6 +811,14 @@ function reportHTML(){
   o+=`<h3>결재 장부</h3><table><tr><th>날짜</th><th>사용처</th><th>부서</th><th>결제수단</th><th>메모</th><th class="n">금액</th></tr>`;
   for(const e of [...ex].sort((a,b)=>a.date.localeCompare(b.date))){const d=DEPTS.find(x=>x.id===e.cat)||DEPTS[9];o+=row([[esc(e.date.slice(5))],[esc(e.place)],[esc(d.n)],[esc(e.method)],[esc(e.memo)],[esc(e.amount.toLocaleString('ko-KR')),1]])}
   return o+'</table></div>'}
+async function savePdf(btn,html,name,okMsg){btn.disabled=true;toast('PDF를 만들고 있어요…');
+  try{await loadScript('https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js');
+    const wrap=document.createElement('div');wrap.style.cssText='position:fixed;left:-10000px;top:0';wrap.innerHTML=html;document.body.appendChild(wrap);
+    await window.html2pdf().set({margin:[8,8,8,8],filename:name,image:{type:'jpeg',quality:.92},html2canvas:{scale:2,useCORS:true,backgroundColor:'#ffffff'},jsPDF:{unit:'mm',format:'a4',orientation:'portrait'},pagebreak:{mode:['css','legacy'],avoid:['tr','.kpi','h3']}}).from(wrap.firstElementChild).save();
+    wrap.remove();play('stamp');toast(okMsg)}
+  catch(e){console.error(e);toast('PDF를 만들지 못했어요. 인터넷 연결을 확인해주세요')}
+  finally{btn.disabled=false}}
+$('fullPdfBtn').onclick=()=>savePdf($('fullPdfBtn'),fullReportHTML(),`우리집가계부_전체내역_${today}.pdf`,'전체 내역 PDF를 저장했어요');
 $('pdfBtn').onclick=async()=>{const b=$('pdfBtn');b.disabled=true;toast('리포트를 만들고 있어요…');
   try{await loadScript('https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js');
     const wrap=document.createElement('div');wrap.style.cssText='position:fixed;left:-10000px;top:0';wrap.innerHTML=reportHTML();document.body.appendChild(wrap);
@@ -868,7 +978,7 @@ $('form').onsubmit=e=>{e.preventDefault();const amount=num($('fAmt').value);if(!
   const inst=(kind==='exp'&&!editId)?instN:1;
   if(kind==='adv'){const c=advCalc(amount);if(c.mine>amount){toast('내 몫이 전체 금액보다 커요');return}if(c.mine===amount){toast('받을 돈이 없어요. 그냥 지출로 올려주세요');return}
     const date=$('fDate').value||today,p=periodOf(date),place=$('fPlace').value.trim().slice(0,40),memo=$('fMemo').value.trim().slice(0,60),id=crypto.randomUUID();
-    let expId=null;if(c.mine>0){expId=crypto.randomUUID();const rec={id:expId,cat:selDept,place,amount:c.mine,method,memo:`[대신결제] 내 몫${c.n?` (${c.n}명 중 1)`:''}${memo?' '+memo:''}`.slice(0,60),date};S.expenses.push({...rec,at:new Date().toISOString()});write(()=>sb.from('expenses').insert(rec))}
+    let expId=null;if(c.mine>0){expId=crypto.randomUUID();const rec={id:expId,cat:selDept,place,amount:c.mine,method,memo:`[대신결제] 내 몫${c.n?` (${c.n}명 중 1)`:''}${memo?' '+memo:''}`.slice(0,60),date};S.expenses.push({...rec,at:new Date().toISOString()});dbOp({k:'ins',t:'expenses',rows:rec})}
     const m=M(p);m.paid={...(m.paid||{})};{const rec={id,date,place,total:amount,mine:c.mine,n:c.n||0,cat:selDept,method,memo,expId,back:[],at:new Date().toISOString()};const pp=advPeople(rec);if(pp)rec.people=pp;m.paid.a=[...(m.paid.a||[]),rec]}saveMonth(p);
     play('coin');burst(286,70,['#7fe3ff','#3f74c9','#fff']);floatText(`받을 돈 +${man(amount-c.mine)}`,'28','50');toast(`대신 결제 등록! 받을 돈 ${won(amount-c.mine)}${c.mine?` · 내 몫 ${won(c.mine)}`:''}`);
     {vm=p<=ym?p:ym}endEdit();render();return}
@@ -880,21 +990,21 @@ $('form').onsubmit=e=>{e.preventDefault();const amount=num($('fAmt').value);if(!
     endEdit();render();return}
   const rec={cat:selDept,place:$('fPlace').value.trim().slice(0,40),amount,method,memo:$('fMemo').value.trim().slice(0,60),date:$('fDate').value||today};
   const before=spentOf(ym),lim=budgets(ym)[selDept]||0,dBefore=deptSpent(ym,selDept),dCat=selDept;
-  if(editId){const id=editId;const x=S.expenses.find(x=>x.id===id);Object.assign(x,rec);write(()=>sb.from('expenses').update({...rec,updated_at:new Date().toISOString()}).eq('id',id),'수정했어요')}
+  if(editId){const id=editId;const x=S.expenses.find(x=>x.id===id);Object.assign(x,rec);dbOp({k:'upd',t:'expenses',data:{...rec},col:'id',val:id},'수정했어요')}
   else if(inst>1){const per=Math.round(amount/inst),first=amount-per*(inst-1);if(per<1||first<1){toast('할부로 나누기엔 금액이 너무 작아요');return}
     /* 할부: 한 건을 N개의 행으로 나눠 저장. id 앞부분이 같고 메모가 [할부 k/N] 으로 시작하면 같은 할부 묶음 */
     const base=crypto.randomUUID().slice(0,-2),at=new Date().toISOString();
     const rows=Array.from({length:inst},(_,k)=>({id:base+pad(k+1),...rec,amount:k?per:first,date:addMonths(rec.date,k),memo:`[할부 ${k+1}/${inst}] ${rec.memo}`.trim()}));
-    S.expenses.push(...rows.map(r=>({...r,at})));write(()=>sb.from('expenses').insert(rows));toast(`${inst}개월 할부 등록! 이번 달 ${won(first)}`+(first!==per?`, 다음 달부터 ${won(per)}`:` × ${inst}개월`))}
-  else{const id=crypto.randomUUID();S.expenses.push({id,...rec,at:new Date().toISOString()});write(()=>sb.from('expenses').insert({id,...rec}));toast(`${DEPTS.find(d=>d.id===selDept).team} 결재 완료!`)}
-  if(S.noSpend.includes(rec.date)){S.noSpend=S.noSpend.filter(d=>d!==rec.date);write(()=>sb.from('no_spend').delete().eq('date',rec.date))}
+    S.expenses.push(...rows.map(r=>({...r,at})));dbOp({k:'ins',t:'expenses',rows:rows});toast(`${inst}개월 할부 등록! 이번 달 ${won(first)}`+(first!==per?`, 다음 달부터 ${won(per)}`:` × ${inst}개월`))}
+  else{const id=crypto.randomUUID();S.expenses.push({id,...rec,at:new Date().toISOString()});dbOp({k:'ins',t:'expenses',rows:{id,...rec}});toast(`${DEPTS.find(d=>d.id===selDept).team} 결재 완료!`)}
+  if(S.noSpend.includes(rec.date)){S.noSpend=S.noSpend.filter(d=>d!==rec.date);dbOp({k:'del',t:'no_spend',col:'date',val:rec.date})}
   play('coin');react(selDept,amount);
   const after=spentOf(ym);if(before<TARGET_MAX*.8&&after>=TARGET_MAX*.8){setTimeout(()=>play('alert'),300);toast('경고! 목표 생활비의 80%를 넘었어요')}
   if(lim){const dAfter=deptSpent(ym,dCat),nm=DEPTS.find(d=>d.id===dCat).n;if(dBefore<=lim&&dAfter>lim){setTimeout(()=>play('alert'),300);toast(`${nm} 한도 초과! (${man(dAfter-lim)} 넘음)`)}else if(dBefore<lim*.8&&dAfter>=lim*.8)toast(`${nm} 한도의 80%를 썼어요 (${man(lim-dAfter)} 남음)`)}
   {const rp=periodOf(rec.date);vm=rp<=ym?rp:ym}
   endEdit();render()};
 $('recvSave').onclick=()=>{M(ym).received=num($('recvIn').value);saveMonth(ym).then(()=>toast('받은 돈을 저장했어요'));play('coin');render()};
-$('noSpendBtn').onclick=()=>{if(!S.noSpend.includes(today)){S.noSpend.push(today);write(()=>sb.from('no_spend').insert({date:today}));play('fanfare');toast('무지출 데이 달성!')}render()};
+$('noSpendBtn').onclick=()=>{if(!S.noSpend.includes(today)){S.noSpend.push(today);dbOp({k:'ins',t:'no_spend',rows:{date:today}});play('fanfare');toast('무지출 데이 달성!')}render()};
 
 /* ---------- lock: login once, then PIN ---------- */
 const PIN_KEY='uri-pin',SEEN_KEY='uri-last';let pinBuf='',pinMode='enter',pinFirst='',pinFails=0,userEmail='';
@@ -925,8 +1035,8 @@ $('loginForm').onsubmit=async e=>{e.preventDefault();$('lkGo').disabled=true;$('
   if(!mem||!mem.length){await sb.auth.signOut({scope:'local'});showLock('login','이 계정은 사원 명부에 없어요. Supabase의 members 표에 이메일을 넣어주세요');return}
   if(getPin()){enterApp()}else pinView('set')};
 async function enterApp(){$('lkErr').textContent='';try{localStorage.setItem(SEEN_KEY,String(Date.now()))}catch(e){}
-  try{await loadAll()}catch(e){console.error(e);const m=String(e&&(e.message||e.code)||'');if(/session|jwt|refresh|token/i.test(m)){showLock('login','로그인이 풀렸어요. 다시 로그인해주세요 (PIN은 그대로예요)');}else showLock('pin','데이터를 불러오지 못했어요. 인터넷 연결을 확인하고 PIN을 다시 눌러주세요');return}
-  $('lock').hidden=true;$('app').hidden=false;$('who').textContent=userEmail;subscribe();setRole(role);setMode(appMode);
+  try{await loadAll()}catch(e){console.error(e);const m=String(e&&(e.message||e.code)||'');if(isNetErr(e)&&loadCache()){toast('인터넷이 안 돼서 마지막으로 받은 내용을 보여줘요');}else{if(/session|jwt|refresh|token/i.test(m)){showLock('login','로그인이 풀렸어요. 다시 로그인해주세요 (PIN은 그대로예요)');}else showLock('pin','데이터를 불러오지 못했어요. 인터넷 연결을 확인하고 PIN을 다시 눌러주세요');return}}
+  $('lock').hidden=true;$('app').hidden=false;$('who').textContent=userEmail;subscribe();setRole(role);setMode(appMode);netBadge();checkClose();if(obGet().length)flushOutbox();
   {const sc=$('scene');if(sc.scrollWidth>sc.clientWidth)sc.scrollLeft=(sc.scrollWidth-sc.clientWidth)*0.35}}
 function lockNow(){if(!$('app').hidden){pinView('enter')}}
 $('lockNow').onclick=lockNow;
@@ -942,7 +1052,7 @@ window.addEventListener('appinstalled',()=>{$('installBtn').hidden=true});
 $('installHint').textContent=standalone?'앱으로 실행 중이에요.':/iphone|ipad|ipod/i.test(navigator.userAgent)?'아이폰: Safari 아래 공유 버튼 → "홈 화면에 추가"를 누르면 앱처럼 쓸 수 있어요.':'안드로이드: 크롬 메뉴(⋮) → "홈 화면에 추가" 또는 "앱 설치"를 누르면 앱처럼 쓸 수 있어요.';
 sb.auth.onAuthStateChange((ev)=>{if(ev==='SIGNED_OUT'&&!$('app').hidden){showLock('login','로그인이 풀렸어요. 다시 로그인해주세요 (PIN은 그대로예요)')}});
 let hiddenAt=0;
-document.addEventListener('visibilitychange',()=>{if(document.hidden){hiddenAt=Date.now()}else{if(hiddenAt&&Date.now()-hiddenAt>5*60*1000)lockNow();else if(loaded)scheduleReload()}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){hiddenAt=Date.now()}else{if(hiddenAt&&Date.now()-hiddenAt>5*60*1000)lockNow();else if(loaded){scheduleReload();if(obGet().length)flushOutbox()}}});
 (async()=>{
   if(!CFG.url||CFG.url.includes('YOUR')){showLock('login','설정이 아직 안 됐어요: config.js에 Supabase 주소와 키를 넣어주세요');$('lkGo').disabled=true;return}
   const {data:{session}}=await sb.auth.getSession();

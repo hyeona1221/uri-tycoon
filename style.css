@@ -426,3 +426,29 @@ button,input,select,label,[role="button"],.tab,.role{touch-action:manipulation}
 .stamp2.thunk{animation:thunk .55s cubic-bezier(.2,1.4,.4,1) both}
 @keyframes thunk{0%{transform:scale(2.2) rotate(calc(var(--rot,0deg) - 12deg));opacity:0}60%{transform:scale(.92) rotate(var(--rot,0deg));opacity:1}100%{transform:scale(1) rotate(var(--rot,0deg))}}
 .tadd.editing{background:#fff8dc}
+/* v40: 오프라인 표시 */
+.netbadge{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(70px + env(safe-area-inset-bottom,0px));z-index:40;background:#3a3f4b;color:#fff;border:2px solid #000;border-radius:99px;padding:6px 14px;font-size:13px;white-space:nowrap;box-shadow:0 2px 0 rgba(0,0,0,.4)}
+@media (min-width:761px){.netbadge{bottom:16px}}
+/* v41: 결산·추이 */
+.closecard{width:min(420px,100%);max-height:88vh;overflow-y:auto;overscroll-behavior:contain;position:relative;display:flex;flex-direction:column;gap:8px}
+.cbig{display:flex;justify-content:space-between;align-items:baseline}.cbig span{font-size:13px;color:var(--muted)}.cbig b{font-size:36px}
+.cnote{margin:0;font-weight:500;color:#9a6a00}
+.cfacts{margin:4px 0 0;padding-left:18px;font-size:13px;line-height:1.6}
+.cstamp{position:absolute;right:22px;top:58px;border:4px double var(--red);color:var(--red);border-radius:50%;width:92px;height:92px;display:flex;align-items:center;justify-content:center;text-align:center;font-family:var(--hd);font-size:18px;line-height:1.1;transform:rotate(-12deg);mix-blend-mode:multiply;pointer-events:none;--rot:-12deg}
+.cstamp.thunk{animation:thunk .55s cubic-bezier(.2,1.4,.4,1) both}
+.hrow{cursor:pointer}.hrow:focus-visible{outline:3px solid var(--blue);outline-offset:-3px}
+.trend{display:grid;grid-template-columns:1fr;gap:14px}
+.tchart .tct{display:block;font-weight:500;font-size:13px;margin-bottom:4px}
+.tplot{display:flex;align-items:stretch;gap:6px;height:130px;border-bottom:2px solid #000}
+.tchart.sur .tplot{border-bottom:0;background:linear-gradient(#000,#000) 0 calc(50% - 9px)/100% 1px no-repeat}
+.tcol{flex:1;position:relative;background:none;border:0;padding:0;cursor:pointer;min-width:0}
+.tcol .tbar{position:absolute;left:18%;right:18%;bottom:18px;background:var(--blue);border-radius:4px 4px 0 0}
+.tchart.sur .tcol .tbar{bottom:auto}
+.tchart.sur .tbar.pos{background:#4fa64a;border-radius:4px 4px 0 0}.tchart.sur .tbar.neg{background:#d2402f;border-radius:0 0 4px 4px}
+.tcol.live .tbar{opacity:.55;background-image:repeating-linear-gradient(45deg,rgba(255,255,255,.35) 0 4px,transparent 4px 8px)}
+.tcol.sel .tbar{box-shadow:0 0 0 2px var(--surface,#f3efe4),0 0 0 4px var(--gold)}
+.tcol .tlab{position:absolute;left:0;right:0;bottom:0;font-size:11px;color:var(--muted);text-align:center}
+.tcol.sel .tlab{color:var(--ink);font-weight:700}
+.tcol em{position:absolute;left:-10px;right:-10px;text-align:center;font-style:normal;font-family:var(--px);font-size:14px;color:var(--ink)}
+.trendinfo{font-weight:500;color:var(--ink)}
+.tchart.spend .tplot{border-bottom:0;background:linear-gradient(#000,#000) 0 calc(100% - 18px)/100% 2px no-repeat}

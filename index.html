@@ -14,7 +14,7 @@
 <title>우리집 자산관리(주)</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=Noto+Sans+KR:wght@400;500;700&family=VT323&display=swap">
-<link rel="stylesheet" href="style.css?v=39">
+<link rel="stylesheet" href="style.css?v=41">
 </head>
 <body>
 <div class="lock" id="lock">
@@ -45,6 +45,14 @@
     <p class="hint" id="rankInfo"></p>
     <div class="achlist" id="achList"></div>
     <button class="btn" id="achClose" type="button">닫기</button>
+  </div>
+</div>
+<div class="modal" id="closeModal" hidden role="dialog" aria-modal="true" aria-labelledby="closeTitle">
+  <div class="paper card closecard">
+    <h2 id="closeTitle">결산</h2>
+    <div id="closeBody"></div>
+    <div class="cstamp" id="closeStamp" hidden aria-hidden="true">결산<br>완료</div>
+    <button class="btn" id="closeOk" type="button">결산 도장 쾅!</button>
   </div>
 </div>
 <div class="app" id="app" hidden>
@@ -320,6 +328,11 @@
             </div>
           </div>
         </section>
+        <section class="paper card">
+          <h2>월별 추이 <small>최근 6개 기간</small></h2>
+          <div class="trend" id="trend"></div>
+          <p class="hint trendinfo" id="trendInfo"></p>
+        </section>
       </div>
 
       <!-- CALENDAR -->
@@ -378,7 +391,8 @@
         <section class="paper card">
           <h2>월별 정산</h2>
           <div class="histl" id="hist"></div>
-          <p class="hint">남은 돈 = 받은 돈 − 고정비 − 변동비 · 기간은 25일 ~ 다음 달 24일</p>
+          <p class="hint">남은 돈 = 받은 돈 − 고정비 − 변동비 · 기간은 25일 ~ 다음 달 24일 · 줄을 누르면 그 달 결산을 볼 수 있어요</p>
+          <button class="btn gray mini" id="fullPdfBtn" type="button">📚 전체 내역 PDF로 백업</button>
         </section>
         <section class="paper card">
           <h2>사원 정보 <small id="who"></small></h2>
@@ -395,9 +409,10 @@
     </div>
   </div>
 </div>
+<div class="netbadge" id="netBadge" role="status" hidden></div>
 <div class="toast" id="toast" role="status"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js"></script>
-<script src="config.js?v=39"></script>
-<script src="app.js?v=39"></script>
+<script src="config.js?v=41"></script>
+<script src="app.js?v=41"></script>
 </body>
 </html>
