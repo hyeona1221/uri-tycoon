@@ -749,7 +749,7 @@ function render(){
   drawSafe();
   $('fMethod').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(!$('fMethodCustom').value.trim()&&b.dataset.m===method)));
   if(role==='boss')renderBoss();
-  renderPlaces();renderPay();renderVault();renderDaily(avail);checkAch();renderPocket();renderPraise();renderAdv();renderTrip();renderTrend();checkPraise();drawDeco();
+  renderPlaces();renderPay();renderVault();renderDaily(avail);checkAch();renderPocket();renderPraise();renderAdv();renderTrip();renderTrend();fillPdfPick();checkPraise();drawDeco();
   drawScene();
 }
 function drawSafe(){const c=$('safeCv').getContext('2d');c.clearRect(0,0,40,40);c.fillStyle='#4b5262';c.fillRect(4,4,32,32);c.fillStyle='#6b7385';c.fillRect(6,6,28,28);c.fillStyle='#c9c9c9';c.fillRect(16,14,8,8);c.fillStyle='#888';c.fillRect(19,12,2,12);const n=Math.max(0,Math.min(12,Math.floor(vaultNow()/80000)));for(let i=0;i<n;i++){c.fillStyle='#f2b632';c.fillRect(8+(i%4)*6,32-Math.floor(i/4)*3,5,3)}}
@@ -768,10 +768,13 @@ function renderDaily(){const {todaySpent,dl,pool,per,left,pend}=dailyCalc();
 function loadScript(src){return new Promise((res,rej)=>{if(window.html2pdf)return res();const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=rej;document.head.appendChild(s)})}
 const esc=t=>String(t??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 /* 전체 내역 백업 PDF: 모든 기간 요약 + 기간별 장부 + 금고·대신 결제·여행·남편 용돈 */
-function fullReportHTML(){const W=v=>esc(won(v)),row=(cells,cls='')=>`<tr class="${cls}">${cells.map(([v,n])=>`<td class="${n?'n':''}">${v}</td>`).join('')}</tr>`;
-  const ms=monthsList().filter(k=>k<=ym),st=vStart();
-  let o=`<div class="report"><h1>우리집 자산관리(주) 전체 내역</h1><div class="sub">백업 · 작성 ${esc(new Date().toLocaleString('ko-KR'))} · 기간 ${ms.length}개 · 지출 ${S.expenses.length}건</div>`;
-  o+=`<div class="grid"><div class="kpi"><span>이월 금고</span><b>${W(vaultNow())}</b></div><div class="kpi"><span>무지출 데이 누적</span><b>${new Set(S.noSpend).size}일</b></div></div>`;
+function fullReportHTML(from,to){const W=v=>esc(won(v)),row=(cells,cls='')=>`<tr class="${cls}">${cells.map(([v,n])=>`<td class="${n?'n':''}">${v}</td>`).join('')}</tr>`;
+  const all=monthsList().filter(k=>k<=ym);from=from||all[0];to=to||ym;const ms=all.filter(k=>k>=from&&k<=to),st=vStart(),inR=p=>p>=from&&p<=to,whole=from===all[0]&&to===ym;
+  const [ra]=periodRange(from),[,rb]=periodRange(to),rl=`${ra.getFullYear()}.${ra.getMonth()+1}.${ra.getDate()} ~ ${rb.getFullYear()}.${rb.getMonth()+1}.${rb.getDate()}`;
+  const nEx=S.expenses.filter(e=>inR(periodOf(e.date))).length;
+  let o=`<div class="report"><h1>우리집 자산관리(주) ${whole?'전체 내역':'기간 내역'}</h1><div class="sub">${esc(rl)} · 작성 ${esc(new Date().toLocaleString('ko-KR'))} · 기간 ${ms.length}개 · 지출 ${nEx}건</div>`;
+  {const sp=ms.reduce((t,m)=>t+spentOf(m),0),rc=ms.reduce((t,m)=>t+(S.months[m]?.received||0),0),sv=ms.reduce((t,m)=>t+surplus(m),0);o+=`<div class="grid"><div class="kpi"><span>받은 돈 합계</span><b>${W(rc)}</b></div><div class="kpi"><span>변동비 합계</span><b>${W(sp)}</b></div><div class="kpi"><span>남은 돈 합계</span><b>${W(sv)}</b></div><div class="kpi"><span>무지출 데이</span><b>${new Set(S.noSpend.filter(d=>inR(periodOf(d)))).size}일</b></div></div>`}
+  o+=`<p class="sub">지금 이월 금고: ${W(vaultNow())}</p>`;
   o+=`<h3>기간별 요약</h3><table><tr><th>기간</th><th class="n">받은 돈</th><th class="n">부수입</th><th class="n">고정비</th><th class="n">변동비</th><th class="n">남은 돈</th></tr>`;
   for(const m of [...ms].reverse())o+=row([[esc(periodLabel(m,true))+(m===ym?' (진행 중)':'')+(m<st?' · 살아보기':'')],[W(S.months[m]?.received||0),1],[W(incMonth(m)),1],[W(-fxTotal()),1],[W(-spentOf(m)),1],[W(surplus(m)),1]]);
   o+='</table>';
@@ -781,12 +784,12 @@ function fullReportHTML(){const W=v=>esc(won(v)),row=(cells,cls='')=>`<tr class=
     for(const x of inc)o+=row([[esc(x.date.slice(5))],[esc(x.place)],['부수입'],[x.to==='vault'?'금고로':'생활비로'],[esc(x.memo)],['+'+esc(x.amount.toLocaleString('ko-KR')),1]]);
     for(const x of adv)o+=row([[esc(x.date.slice(5))],[esc(x.place)],['대신 결제'],[esc(x.method)],[`전체 ${esc(x.total.toLocaleString('ko-KR'))} · 내 몫 ${esc(x.mine.toLocaleString('ko-KR'))}${advLeft(x)?` · 받을 돈 ${esc(advLeft(x).toLocaleString('ko-KR'))}`:' · 정산 완료'}`],[esc(advOthers(x).toLocaleString('ko-KR')),1]]);
     o+='</table>'}
-  const mv=allMoves().filter(x=>x.p>=st).sort((a,b)=>a.date.localeCompare(b.date));
+  const mv=allMoves().filter(x=>x.p>=st&&inR(x.p)).sort((a,b)=>a.date.localeCompare(b.date));
   if(mv.length){o+=`<h3>금고 입출금</h3><table><tr><th>날짜</th><th>구분</th><th>메모</th><th class="n">금액</th></tr>`+mv.map(x=>row([[esc(x.date)],[x.fix?'잔액 맞추기':x.type==='out'?'꺼냄':'채움'],[esc(x.memo)],[(x.type==='out'?'-':'+')+esc(x.amount.toLocaleString('ko-KR')),1]])).join('')+'</table>'}
-  const trips=allTrips().sort((a,b)=>a.start.localeCompare(b.start));
+  const trips=allTrips().filter(t=>inR(periodOf(t.start))||inR(periodOf(t.end))).sort((a,b)=>a.start.localeCompare(b.start));
   if(trips.length){o+=`<h3>여행</h3><table><tr><th>여행</th><th>날짜</th><th>여행지</th><th class="n">예산</th><th class="n">쓴 돈</th></tr>`+trips.map(t=>row([[esc(t.name)],[esc(t.start+' ~ '+t.end.slice(5))],[esc((t.abroad?'해외 · ':'국내 · ')+(t.dest||''))],[t.budget?W(t.budget):'-',1],[W(tripSpent(t.id)),1]])).join('')+'</table>';
     for(const t of trips){const ex=S.tripEx.filter(e=>e.tid===t.id).sort((a,b)=>a.date.localeCompare(b.date));if(!ex.length)continue;o+=`<h3>✈ ${esc(t.name)} 지출</h3><table><tr><th>날짜</th><th>사용처</th><th>분류</th><th>결제수단</th><th>메모</th><th class="n">금액</th></tr>`+ex.map(e=>row([[esc(e.date.slice(5))],[esc(e.place)],[esc(((TSUB.find(x=>x[0]===e.sub)||TSUB[5])[1]).replace(/^\S+\s/,''))],[esc(e.method)],[esc(e.memo)],[esc(e.amount.toLocaleString('ko-KR')),1]])).join('')+'</table>'}}
-  if(S.pocket.length){o+=`<h3>남편 용돈 지출</h3><table><tr><th>날짜</th><th>사용처</th><th>메모</th><th class="n">금액</th></tr>`+[...S.pocket].sort((a,b)=>a.date.localeCompare(b.date)).map(e=>row([[esc(e.date)],[esc(e.place)],[esc(e.memo)],[esc(e.amount.toLocaleString('ko-KR')),1]])).join('')+'</table>'}
+  {const pk=S.pocket.filter(e=>inR(periodOf(e.date)));if(pk.length)o+=`<h3>남편 용돈 지출</h3><table><tr><th>날짜</th><th>사용처</th><th>메모</th><th class="n">금액</th></tr>`+[...pk].sort((a,b)=>a.date.localeCompare(b.date)).map(e=>row([[esc(e.date)],[esc(e.place)],[esc(e.memo)],[esc(e.amount.toLocaleString('ko-KR')),1]])).join('')+'</table>'}
   return o+'</div>'}
 function reportHTML(){
   const recv=M(ym).received||0,ex=exOf(ym),spent=spentOf(ym),adj=monthAdj(ym),left=surplus(ym),paid=M(ym).paid||{},h=paid.h||{},inc=incMonth(ym),incs=incOf(ym);
@@ -818,7 +821,13 @@ async function savePdf(btn,html,name,okMsg){btn.disabled=true;toast('PDF를 만�
     wrap.remove();play('stamp');toast(okMsg)}
   catch(e){console.error(e);toast('PDF를 만들지 못했어요. 인터넷 연결을 확인해주세요')}
   finally{btn.disabled=false}}
-$('fullPdfBtn').onclick=()=>savePdf($('fullPdfBtn'),fullReportHTML(),`우리집가계부_전체내역_${today}.pdf`,'전체 내역 PDF를 저장했어요');
+function fillPdfPick(){const ms=monthsList().filter(k=>k<=ym);for(const [id,def] of [['pdfFrom',ms[0]],['pdfTo',ym]]){const el=$(id),cur=el.value;if(el.dataset.n===String(ms.length)&&cur)continue;el.textContent='';
+    for(const m of ms){const o=document.createElement('option');o.value=m;o.textContent=periodLabel(m,true)+(m===ym?' 지금':'');el.appendChild(o)}el.value=ms.includes(cur)?cur:def;el.dataset.n=String(ms.length)}}
+$('fullPdfBtn').onclick=()=>{let a=$('pdfFrom').value,b=$('pdfTo').value;if(a>b)[a,b]=[b,a];const all=monthsList().filter(k=>k<=ym),whole=a===all[0]&&b===ym;
+  const nm=p=>{const [x]=periodRange(p);return `${x.getFullYear()}-${pad(x.getMonth()+1)}`};
+  savePdf($('fullPdfBtn'),fullReportHTML(a,b),whole?`우리집가계부_전체내역_${today}.pdf`:a===b?`우리집가계부_${nm(a)}-25_기간.pdf`:`우리집가계부_${nm(a)}~${nm(b)}.pdf`,whole?'전체 내역 PDF를 저장했어요':'고른 기간 PDF를 저장했어요')};
+$('pdfAll').onclick=()=>{const ms=monthsList().filter(k=>k<=ym);$('pdfFrom').value=ms[0];$('pdfTo').value=ym};
+$('pdfThis').onclick=()=>{$('pdfFrom').value=ym;$('pdfTo').value=ym};
 $('pdfBtn').onclick=async()=>{const b=$('pdfBtn');b.disabled=true;toast('리포트를 만들고 있어요…');
   try{await loadScript('https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js');
     const wrap=document.createElement('div');wrap.style.cssText='position:fixed;left:-10000px;top:0';wrap.innerHTML=reportHTML();document.body.appendChild(wrap);
