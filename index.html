@@ -14,7 +14,7 @@
 <title>우리집 자산관리(주)</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=Noto+Sans+KR:wght@400;500;700&family=VT323&display=swap">
-<link rel="stylesheet" href="style.css?v=42">
+<link rel="stylesheet" href="style.css?v=43">
 </head>
 <body>
 <div class="lock" id="lock">
@@ -120,7 +120,7 @@
   </div>
 
   <div class="roles frame" role="tablist" aria-label="누구의 화면">
-    <button class="role" role="tab" data-r="wife" aria-selected="true">아내탭 (사원)</button>
+    <button class="role" role="tab" data-r="wife" aria-selected="true">살림탭 (총무팀)</button>
     <button class="role" role="tab" data-r="boss" aria-selected="false">남편탭 (대표이사)</button>
   </div>
 
@@ -181,6 +181,38 @@
   </div>
   </div>
 
+  <div class="bsub frame wsub" id="wsub" role="tablist" aria-label="살림탭 메뉴">
+    <button type="button" class="bsubtab" role="tab" data-w="home" aria-selected="true">🏠 공용 살림</button>
+    <button type="button" class="bsubtab" role="tab" data-w="mine" aria-selected="false">👛 내 용돈</button>
+  </div>
+  <div class="bossview" id="myPocket" hidden>
+    <section class="paper card">
+      <h2>👛 내 용돈 지갑 <small id="mpInfo"></small></h2>
+      <div class="sendbig px" id="mpLeft">0원</div>
+      <p class="hint" id="mpHint"></p>
+    </section>
+    <section class="paper card">
+      <h2 id="mpFormTitle">용돈 기록</h2>
+      <form id="mpForm" autocomplete="off">
+        <div class="seg kind" id="mpKind" role="group" aria-label="쓰기 또는 넣기"><button type="button" data-k="out" aria-pressed="true">💸 썼어요</button><button type="button" data-k="in" aria-pressed="false">💰 넣었어요</button></div>
+        <div class="row">
+          <input class="field" id="mpDate" type="date" aria-label="날짜">
+          <input class="field" id="mpPlace" placeholder="어디서? (예: 친구 모임)" aria-label="어디서" maxlength="40">
+        </div>
+        <div class="places" id="mpPlaces" role="group" aria-label="자주 쓰는 곳"></div>
+        <input class="field amt" id="mpAmt" inputmode="numeric" placeholder="금액" aria-label="금액">
+        <div class="seg tmeth" id="mpMethod" role="group" aria-label="결제수단"></div>
+        <input class="field" id="mpMemo" placeholder="메모 (선택)" aria-label="메모" maxlength="60">
+        <div class="row"><button class="btn" type="submit" id="mpSave">기록하기</button><button class="btn gray" type="button" id="mpCancel" style="flex:0 0 auto" hidden>수정 취소</button></div>
+      </form>
+    </section>
+    <section class="paper card sendcard">
+      <h2>용돈 장부 <small id="mpCount"></small></h2>
+      <div class="ledger" id="mpList"></div>
+      <button class="btn gray mini" id="mpMore" type="button">지난 기록도 보기</button>
+      <p class="hint">여기 적은 돈은 공용 살림(생활비, 부서별 지출, 금고)과 완전히 따로예요. 카드값 맞추기용으로 결제 탭에만 "👛 내 용돈"으로 함께 보여요.</p>
+    </section>
+  </div>
   <div class="main" id="wifeMain">
     <nav class="frame side" role="tablist" aria-label="메뉴">
       <button class="tab" role="tab" data-v="office" aria-selected="true" aria-label="사무실"><span class="lg">사무실</span><span class="sm">사무실</span></button>
@@ -417,7 +449,7 @@
 <div class="netbadge" id="netBadge" role="status" hidden></div>
 <div class="toast" id="toast" role="status"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js"></script>
-<script src="config.js?v=42"></script>
-<script src="app.js?v=42"></script>
+<script src="config.js?v=43"></script>
+<script src="app.js?v=43"></script>
 </body>
 </html>

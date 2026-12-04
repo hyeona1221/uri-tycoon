@@ -456,3 +456,4 @@ button,input,select,label,[role="button"],.tab,.role{touch-action:manipulation}
 .pdfpick>b{font-family:var(--hd);font-weight:400;font-size:17px}
 .pdfpick select.field{padding:8px 6px;font-size:14px;background:#fff;color:var(--ink)}
 .pdfpick .btn.mini{margin-top:0;flex:1}
+.wsub .bsubtab[aria-selected="true"]{background:var(--gold);color:#1c1c1c;box-shadow:inset 0 -3px 0 var(--gold2)}

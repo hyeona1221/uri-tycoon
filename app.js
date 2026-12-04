@@ -30,12 +30,13 @@ const TARGET_MIN=1000000,TARGET_MAX=1200000;
 /* ---------- data (Supabase) ---------- */
 const CFG=window.TYCOON_CONFIG||{};
 const sb=window.supabase.createClient(CFG.url,CFG.key,{auth:{persistSession:true,autoRefreshToken:true}});
-let S={expenses:[],pocket:[],tripEx:[],months:{},noSpend:[],sound:true};
+let S={expenses:[],pocket:[],tripEx:[],mine:[],months:{},noSpend:[],sound:true};
 try{S.sound=localStorage.getItem('uri-sound')!=='off'}catch(e){}
 const M=m=>(S.months[m]||(S.months[m]={received:0,paid:{}}));
 let loaded=false,offline=false;
 const rowOf=r=>({id:r.id,date:r.date,cat:r.cat,place:r.place||'',amount:r.amount,method:r.method==='우리은행'?'우리(행복카드)':r.method,/* 예전 '우리은행' 기록은 새 이름으로 보여줌 */memo:r.memo||'',at:r.created_at||new Date().toISOString(),by:r.created_by});
-function splitRows(rows){S.expenses=rows.filter(r=>r.cat!=='pocket'&&!/^trip\./.test(r.cat));S.pocket=rows.filter(r=>r.cat==='pocket');S.tripEx=rows.filter(r=>/^trip\./.test(r.cat)).map(r=>{const [,tid,sub]=r.cat.split('.');return {...r,tid,sub}})}
+/* cat 'mine' = 내 용돈에서 쓴 돈, 'mine.in' = 내 용돈 지갑에 넣은 돈 (공용 살림과 완전히 따로) */
+function splitRows(rows){S.expenses=rows.filter(r=>r.cat!=='pocket'&&!/^trip\./.test(r.cat)&&!/^mine/.test(r.cat));S.pocket=rows.filter(r=>r.cat==='pocket');S.mine=rows.filter(r=>/^mine/.test(r.cat));S.tripEx=rows.filter(r=>/^trip\./.test(r.cat)).map(r=>{const [,tid,sub]=r.cat.split('.');return {...r,tid,sub}})}
 /* ---------- 오프라인 보관함: 인터넷이 끊겼을 때 저장할 내용을 폰에 보관했다가 연결되면 순서대로 올림 ---------- */
 const OUTBOX='uri-outbox';
 const obGet=()=>{try{const v=JSON.parse(localStorage.getItem(OUTBOX));return Array.isArray(v)?v:[]}catch(e){return []}};
@@ -59,7 +60,7 @@ async function flushOutbox(){if(flushing)return;let ob=obGet();if(!ob.length){ne
     if(!ob.length&&sent){offline=false;toast(`보관해둔 ${sent}건을 올렸어요`);scheduleReload()}}
   finally{flushing=false;netBadge()}}
 function overlayOutbox(){for(const op of obGet()){
-  if(op.t==='expenses'){const all=[...S.expenses,...S.pocket,...S.tripEx];let rows=all;
+  if(op.t==='expenses'){const all=[...S.expenses,...S.pocket,...S.tripEx,...(S.mine||[])];let rows=all;
     if(op.k==='ins')for(const r of [].concat(op.rows))if(!rows.some(x=>x.id===r.id))rows=[...rows,rowOf(r)];
     if(op.k==='upd')rows=rows.map(x=>x[op.col]===op.val?rowOf({...x,created_at:x.at,...op.data}):x);
     if(op.k==='del')rows=rows.filter(x=>x[op.col]!==op.val);
@@ -369,7 +370,7 @@ try{appMode=localStorage.getItem('uri-mode')==='trip'?'trip':'office'}catch(e){}
 function setMode(m){appMode=m;try{localStorage.setItem('uri-mode',m)}catch(e){}
   document.querySelectorAll('.mode').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.m===m)));
   const t=m==='trip';$('tripScene').hidden=!t;$('scene').hidden=t;$('tripView').hidden=!t;document.querySelector('.roles').hidden=t;
-  $('bossView').hidden=t||role!=='boss';$('wifeMain').hidden=t||role==='boss';if(loaded)render()}
+  applyViews();if(loaded)render()}
 document.querySelectorAll('.mode').forEach(b=>b.onclick=()=>setMode(b.dataset.m));
 $('tripTag').onclick=()=>{setMode('trip');window.scrollTo({top:0})};
 function pickTrip(){const L=allTrips();if(tripSel&&L.some(t=>t.id===tripSel))return tripById(tripSel);
@@ -553,6 +554,44 @@ function renderPocket(){if(role!=='boss')return;const list=pocketOf(ym).sort((a,
     const acts=document.createElement('div');acts.className='acts';const del=document.createElement('button');del.textContent='삭제';
     del.onclick=()=>{if(del.dataset.c){S.pocket=S.pocket.filter(y=>y.id!==x.id);render();dbOp({k:'del',t:'expenses',col:'id',val:x.id},'삭제했어요')}else{del.dataset.c='1';del.textContent='정말?';del.className='danger';setTimeout(()=>{if(del.isConnected){delete del.dataset.c;del.textContent='삭제';del.className=''}},3000)}};
     acts.append(del);r.append(dd,dot,t,a,acts);rowToggle(r);L.appendChild(r)}}
+
+/* ---------- 살림탭: 공용 살림 / 내 용돈 ---------- */
+let wsub='home';try{wsub=localStorage.getItem('uri-wsub')==='mine'?'mine':'home'}catch(e){}
+function applyViews(){const t=appMode==='trip',boss=role==='boss';$('bossView').hidden=t||!boss;$('wsub').hidden=t||boss;$('wifeMain').hidden=t||boss||wsub==='mine';$('myPocket').hidden=t||boss||wsub!=='mine';
+  document.querySelectorAll('#wsub .bsubtab').forEach(x=>x.setAttribute('aria-selected',String(x.dataset.w===wsub)))}
+document.querySelectorAll('#wsub .bsubtab').forEach(x=>x.onclick=()=>{wsub=x.dataset.w;try{localStorage.setItem('uri-wsub',wsub)}catch(e){}applyViews();if(loaded)render()});
+let mpKind='out',mpMethod=null,mpEdit=null,mpAll=false,mpOpen=null;
+const MP_PLACES={out:['친구 모임','카페','선물','쇼핑'],in:['용돈 받음','모아둔 돈','선물 받음']};
+const mineBal=()=>S.mine.reduce((s,e)=>s+(e.cat==='mine.in'?e.amount:-e.amount),0);
+function mpSetKind(k){mpKind=k;$('mpKind').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.k===k)));$('mpMethod').hidden=k==='in';
+  $('mpPlace').placeholder=k==='in'?'어디서 생긴 돈? (예: 용돈 받음)':'어디서? (예: 친구 모임)';mpPlaces()}
+function mpPlaces(){const box=$('mpPlaces');box.textContent='';const cur=$('mpPlace').value.trim();for(const p of MP_PLACES[mpKind]){const b=document.createElement('button');b.type='button';b.textContent=p;b.setAttribute('aria-pressed',String(cur===p));b.onclick=()=>{$('mpPlace').value=cur===p?'':p;mpPlaces();if(!$('mpAmt').value)$('mpAmt').focus()};box.appendChild(b)}}
+function mpMethods(){const box=$('mpMethod');box.textContent='';if(!mpMethod)mpMethod=METHODS[0];for(const m of METHODS){const b=document.createElement('button');b.type='button';b.dataset.m=m;const mm=/^(.+)(\(.+\))$/.exec(m);if(mm){b.append(mm[1]);const sm=document.createElement('small');sm.textContent=mm[2];b.appendChild(sm)}else b.textContent=m;b.setAttribute('aria-pressed',String(mpMethod===m));b.onclick=()=>{mpMethod=m;mpMethods()};box.appendChild(b)}}
+$('mpKind').onclick=e=>{const k=e.target.closest('button')?.dataset.k;if(k&&!mpEdit)mpSetKind(k)};
+$('mpPlace').addEventListener('input',mpPlaces);$('mpDate').value=today;
+$('mpAmt').addEventListener('input',e=>{const n=parseInt(e.target.value.replace(/[^0-9]/g,''),10)||0;e.target.value=n?n.toLocaleString('ko-KR'):''});
+function mpReset(){mpEdit=null;$('mpForm').reset();$('mpDate').value=today;$('mpFormTitle').textContent='용돈 기록';$('mpSave').textContent='기록하기';$('mpCancel').hidden=true;mpSetKind(mpKind);mpMethods()}
+$('mpCancel').onclick=()=>{mpReset();render()};
+$('mpMore').onclick=()=>{mpAll=!mpAll;renderMine()};
+$('mpForm').onsubmit=e=>{e.preventDefault();const amount=parseInt($('mpAmt').value.replace(/[^0-9]/g,''),10)||0;if(!amount){toast('금액을 넣어주세요');$('mpAmt').focus();return}
+  const rec={cat:mpKind==='in'?'mine.in':'mine',place:$('mpPlace').value.trim().slice(0,40),amount,method:mpKind==='in'?'내 지갑':mpMethod,memo:$('mpMemo').value.trim().slice(0,60),date:$('mpDate').value||today};
+  if(mpEdit){const x=S.mine.find(y=>y.id===mpEdit);if(x)Object.assign(x,rec);dbOp({k:'upd',t:'expenses',data:rec,col:'id',val:mpEdit},'수정했어요')}
+  else{const id=crypto.randomUUID();S.mine.push({id,...rec,at:new Date().toISOString()});dbOp({k:'ins',t:'expenses',rows:{id,...rec}});play('coin');
+    const bal=mineBal();toast(mpKind==='in'?`내 지갑에 ${won(amount)} 넣었어요 · 잔액 ${won(bal)}`:bal>=0?`내 용돈에서 ${won(amount)} 썼어요 · 잔액 ${won(bal)}`:`내 지갑 잔액이 ${won(-bal)} 모자라요`)}
+  mpReset();render()};
+function renderMine(){if(role==='boss'||wsub!=='mine'||appMode==='trip')return;if(!$('mpMethod').children.length){mpSetKind(mpKind);mpMethods()}
+  const bal=mineBal(),cur=S.mine.filter(e=>periodOf(e.date)===ym),out=cur.filter(e=>e.cat==='mine').reduce((s,e)=>s+e.amount,0),inn=cur.filter(e=>e.cat==='mine.in').reduce((s,e)=>s+e.amount,0);
+  const big=$('mpLeft');big.textContent=won(bal);big.style.color=bal<0?'var(--red)':'';
+  $('mpInfo').textContent=`${periodLabel(ym,true)}`;$('mpHint').textContent=S.mine.length?`이번 달 ${won(out)} 썼어요${inn?` · ${won(inn)} 넣었어요`:''} · 잔액은 매달 그대로 이어져요.`:'따로 모아둔 돈이나 받은 용돈을 [💰 넣었어요]로 먼저 넣고, 쓸 때마다 [💸 썼어요]로 적어요.';
+  const list=(mpAll?S.mine:cur).slice().sort((a,b)=>(b.date+(b.at||'')).localeCompare(a.date+(a.at||'')));$('mpCount').textContent=`${mpAll?'전체':'이번 달'} ${list.length}건`;$('mpMore').textContent=mpAll?'이번 달만 보기':'지난 기록도 보기';$('mpMore').hidden=!mpAll&&S.mine.length===cur.length;
+  const L=$('mpList');L.textContent='';if(!list.length){const e=document.createElement('div');e.className='empty';e.textContent='아직 기록이 없어요.';L.appendChild(e)}
+  for(const x of list){const isIn=x.cat==='mine.in',r=document.createElement('div');r.className='lrow'+(isIn?' plus':'')+(mpOpen===x.id?' open':'');const dd=document.createElement('span');dd.className='d';dd.textContent=shortDate(x.date);const dot=document.createElement('span');dot.className='dot';dot.style.background=isIn?'var(--green)':'#e07aa8';
+    const t=document.createElement('div');t.className='t';const b=document.createElement('b');b.textContent=x.place||(isIn?'넣은 돈':'쓴 돈');const sp=document.createElement('span');sp.textContent=(isIn?'내 지갑에 넣음':x.method)+(x.memo?' · '+x.memo:'');t.append(b,sp);
+    const a=document.createElement('span');a.className='a'+(isIn?' pos':'');a.textContent=(isIn?'+':'')+x.amount.toLocaleString('ko-KR');
+    const acts=document.createElement('div');acts.className='acts';const ed=document.createElement('button');ed.textContent='수정';ed.onclick=()=>{mpEdit=x.id;mpOpen=null;mpSetKind(isIn?'in':'out');mpMethod=isIn?mpMethod:x.method;mpMethods();$('mpDate').value=x.date;$('mpPlace').value=x.place||'';$('mpAmt').value=x.amount.toLocaleString('ko-KR');$('mpMemo').value=x.memo||'';mpPlaces();$('mpFormTitle').textContent='용돈 기록 수정';$('mpSave').textContent='수정 저장';$('mpCancel').hidden=false;$('mpForm').scrollIntoView({block:'center'});$('mpAmt').focus()};
+    const del=document.createElement('button');del.textContent='삭제';del.onclick=()=>{if(!del.dataset.c){del.dataset.c='1';del.textContent='정말?';del.className='danger';setTimeout(()=>{if(del.isConnected){delete del.dataset.c;del.textContent='삭제';del.className=''}},3000);return}
+      S.mine=S.mine.filter(y=>y.id!==x.id);mpOpen=null;if(mpEdit===x.id)mpReset();dbOp({k:'del',t:'expenses',col:'id',val:x.id},'삭제했어요');render()};
+    acts.append(ed,del);r.append(dd,dot,t,a,acts);r.tabIndex=0;r.setAttribute('role','button');const tg=()=>{mpOpen=mpOpen===x.id?null:x.id;renderMine()};r.addEventListener('click',e=>{if(e.target.closest('button'))return;tg()});r.addEventListener('keydown',e=>{if(e.target===r&&(e.key==='Enter'||e.key===' ')){e.preventDefault();tg()}});L.appendChild(r)}}
 
 /* ---------- praise stamps (대표이사 칭찬 도장): months.paid.pr ---------- */
 let praiseUntil=0,praiseMsg='';
@@ -749,7 +788,7 @@ function render(){
   drawSafe();
   $('fMethod').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(!$('fMethodCustom').value.trim()&&b.dataset.m===method)));
   if(role==='boss')renderBoss();
-  renderPlaces();renderPay();renderVault();renderDaily(avail);checkAch();renderPocket();renderPraise();renderAdv();renderTrip();renderTrend();fillPdfPick();checkPraise();drawDeco();
+  renderPlaces();renderPay();renderVault();renderDaily(avail);checkAch();renderPocket();renderPraise();renderAdv();renderTrip();renderTrend();fillPdfPick();renderMine();checkPraise();drawDeco();
   drawScene();
 }
 function drawSafe(){const c=$('safeCv').getContext('2d');c.clearRect(0,0,40,40);c.fillStyle='#4b5262';c.fillRect(4,4,32,32);c.fillStyle='#6b7385';c.fillRect(6,6,28,28);c.fillStyle='#c9c9c9';c.fillRect(16,14,8,8);c.fillStyle='#888';c.fillRect(19,12,2,12);const n=Math.max(0,Math.min(12,Math.floor(vaultNow()/80000)));for(let i=0;i<n;i++){c.fillStyle='#f2b632';c.fillRect(8+(i%4)*6,32-Math.floor(i/4)*3,5,3)}}
@@ -789,6 +828,7 @@ function fullReportHTML(from,to){const W=v=>esc(won(v)),row=(cells,cls='')=>`<tr
   const trips=allTrips().filter(t=>inR(periodOf(t.start))||inR(periodOf(t.end))).sort((a,b)=>a.start.localeCompare(b.start));
   if(trips.length){o+=`<h3>여행</h3><table><tr><th>여행</th><th>날짜</th><th>여행지</th><th class="n">예산</th><th class="n">쓴 돈</th></tr>`+trips.map(t=>row([[esc(t.name)],[esc(t.start+' ~ '+t.end.slice(5))],[esc((t.abroad?'해외 · ':'국내 · ')+(t.dest||''))],[t.budget?W(t.budget):'-',1],[W(tripSpent(t.id)),1]])).join('')+'</table>';
     for(const t of trips){const ex=S.tripEx.filter(e=>e.tid===t.id).sort((a,b)=>a.date.localeCompare(b.date));if(!ex.length)continue;o+=`<h3>✈ ${esc(t.name)} 지출</h3><table><tr><th>날짜</th><th>사용처</th><th>분류</th><th>결제수단</th><th>메모</th><th class="n">금액</th></tr>`+ex.map(e=>row([[esc(e.date.slice(5))],[esc(e.place)],[esc(((TSUB.find(x=>x[0]===e.sub)||TSUB[5])[1]).replace(/^\S+\s/,''))],[esc(e.method)],[esc(e.memo)],[esc(e.amount.toLocaleString('ko-KR')),1]])).join('')+'</table>'}}
+  {const mn=S.mine.filter(e=>inR(periodOf(e.date))).sort((a,b)=>a.date.localeCompare(b.date));if(mn.length)o+=`<h3>내 용돈 지갑</h3><table><tr><th>날짜</th><th>어디서</th><th>구분</th><th>메모</th><th class="n">금액</th></tr>`+mn.map(e=>row([[esc(e.date)],[esc(e.place)],[e.cat==='mine.in'?'넣음':esc(e.method)],[esc(e.memo)],[(e.cat==='mine.in'?'+':'-')+esc(e.amount.toLocaleString('ko-KR')),1]])).join('')+'</table>'}
   {const pk=S.pocket.filter(e=>inR(periodOf(e.date)));if(pk.length)o+=`<h3>남편 용돈 지출</h3><table><tr><th>날짜</th><th>사용처</th><th>메모</th><th class="n">금액</th></tr>`+[...pk].sort((a,b)=>a.date.localeCompare(b.date)).map(e=>row([[esc(e.date)],[esc(e.place)],[esc(e.memo)],[esc(e.amount.toLocaleString('ko-KR')),1]])).join('')+'</table>'}
   return o+'</div>'}
 function reportHTML(){
@@ -881,7 +921,7 @@ function renderVault(){const L=$('vList');L.textContent='';const st=vStart(),mv=
 let payOpen=null;
 function renderPay(){
   $('payPeriod').textContent=periodLabel(ym);
-  const ex=[...exOf(ym),...advOf(ym).filter(x=>advOthers(x)>0).map(x=>({id:x.id,date:x.date,at:x.at,cat:'etc',place:x.place,amount:advOthers(x),method:x.method,memo:'🤝 대신 결제한 남의 몫'})),...S.tripEx.filter(e=>periodOf(e.date)===ym).map(e=>({...e,cat:'etc',memo:'✈️ 여행'+((tripById(e.tid)||{}).name?' · '+tripById(e.tid).name:'')}))];const tot=ex.reduce((s,e)=>s+e.amount,0);$('payTotal').textContent=won(tot);
+  const ex=[...exOf(ym),...advOf(ym).filter(x=>advOthers(x)>0).map(x=>({id:x.id,date:x.date,at:x.at,cat:'etc',place:x.place,amount:advOthers(x),method:x.method,memo:'🤝 대신 결제한 남의 몫'})),...S.tripEx.filter(e=>periodOf(e.date)===ym).map(e=>({...e,cat:'etc',memo:'✈️ 여행'+((tripById(e.tid)||{}).name?' · '+tripById(e.tid).name:'')})),...S.mine.filter(e=>e.cat==='mine'&&periodOf(e.date)===ym).map(e=>({...e,cat:'etc',memo:'👛 내 용돈'+(e.memo?' · '+e.memo:'')}))];const tot=ex.reduce((s,e)=>s+e.amount,0);$('payTotal').textContent=won(tot);
   const g={};for(const e of ex){const k=(e.method||'기타').trim()||'기타';(g[k]=g[k]||{sum:0,n:0,items:[]});g[k].sum+=e.amount;g[k].n++;g[k].items.push(e)}
   const rows=Object.entries(g).sort((a,b)=>b[1].sum-a[1].sum);const box=$('payList');box.textContent='';
   if(!rows.length){const d=document.createElement('div');d.className='empty';d.textContent='이번 기간 결재 내역이 없어요.';box.appendChild(d);return}
@@ -915,7 +955,7 @@ function bossLines(){const h=H();if(bsub==='pocket'){const left=POCKET-pocketOf(
   return ['이번 달 급여랑','상여금 확인 중…','조금만 기다려!']}
 function setRole(r){role=r;try{localStorage.setItem('uri-role',r)}catch(e){}
   document.querySelectorAll('.role').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.r===r)));
-  $('bossView').hidden=r!=='boss'||appMode==='trip';$('wifeMain').hidden=r==='boss'||appMode==='trip';render();{const sc=$('scene');if(sc.scrollWidth>sc.clientWidth)sc.scrollTo({left:(sc.scrollWidth-sc.clientWidth)*(r==='boss'?1:0.35),behavior:'smooth'})}}
+  applyViews();render();{const sc=$('scene');if(sc.scrollWidth>sc.clientWidth)sc.scrollTo({left:(sc.scrollWidth-sc.clientWidth)*(r==='boss'?1:0.35),behavior:'smooth'})}}
 document.querySelectorAll('.role').forEach(b=>b.onclick=()=>setRole(b.dataset.r));
 let hSaveT=0;const hSaveSoon=()=>{clearTimeout(hSaveT);hSaveT=setTimeout(()=>saveMonth(ym),600)};
 function renderBoss(){
