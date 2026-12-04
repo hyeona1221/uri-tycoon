@@ -577,13 +577,14 @@ $('mpForm').onsubmit=e=>{e.preventDefault();const amount=parseInt($('mpAmt').val
   const rec={cat:mpKind==='in'?'mine.in':'mine',place:$('mpPlace').value.trim().slice(0,40),amount,method:mpKind==='in'?'내 지갑':mpMethod,memo:$('mpMemo').value.trim().slice(0,60),date:$('mpDate').value||today};
   if(mpEdit){const x=S.mine.find(y=>y.id===mpEdit);if(x)Object.assign(x,rec);dbOp({k:'upd',t:'expenses',data:rec,col:'id',val:mpEdit},'수정했어요')}
   else{const id=crypto.randomUUID();S.mine.push({id,...rec,at:new Date().toISOString()});dbOp({k:'ins',t:'expenses',rows:{id,...rec}});play('coin');
-    const bal=mineBal();toast(mpKind==='in'?`내 지갑에 ${won(amount)} 넣었어요 · 잔액 ${won(bal)}`:bal>=0?`내 용돈에서 ${won(amount)} 썼어요 · 잔액 ${won(bal)}`:`내 지갑 잔액이 ${won(-bal)} 모자라요`)}
+    const mo=S.mine.filter(e=>e.cat==='mine'&&periodOf(e.date)===ym).reduce((s,e)=>s+e.amount,0);toast(`내 용돈으로 ${won(amount)} 썼어요 · 이번 달 ${won(mo)}`)}
   mpReset();render()};
 function renderMine(){if(role==='boss'||wsub!=='mine'||appMode==='trip')return;if(!$('mpMethod').children.length){mpSetKind(mpKind);mpMethods()}
-  const bal=mineBal(),cur=S.mine.filter(e=>periodOf(e.date)===ym),out=cur.filter(e=>e.cat==='mine').reduce((s,e)=>s+e.amount,0),inn=cur.filter(e=>e.cat==='mine.in').reduce((s,e)=>s+e.amount,0);
-  const big=$('mpLeft');big.textContent=won(bal);big.style.color=bal<0?'var(--red)':'';
-  $('mpInfo').textContent=`${periodLabel(ym,true)}`;$('mpHint').textContent=S.mine.length?`이번 달 ${won(out)} 썼어요${inn?` · ${won(inn)} 넣었어요`:''} · 잔액은 매달 그대로 이어져요.`:'따로 모아둔 돈이나 받은 용돈을 [💰 넣었어요]로 먼저 넣고, 쓸 때마다 [💸 썼어요]로 적어요.';
-  const list=(mpAll?S.mine:cur).slice().sort((a,b)=>(b.date+(b.at||'')).localeCompare(a.date+(a.at||'')));$('mpCount').textContent=`${mpAll?'전체':'이번 달'} ${list.length}건`;$('mpMore').textContent=mpAll?'이번 달만 보기':'지난 기록도 보기';$('mpMore').hidden=!mpAll&&S.mine.length===cur.length;
+  const outs=S.mine.filter(e=>e.cat==='mine'),cur=outs.filter(e=>periodOf(e.date)===ym),sum=a=>a.reduce((s,e)=>s+e.amount,0),out=sum(cur),pv=ymShift(ym,-1),pout=sum(outs.filter(e=>periodOf(e.date)===pv));
+  $('mpLeft').textContent=won(out);$('mpLeft').style.color='#b2457a';$('mpInfo').textContent=periodLabel(ym,true);
+  {const top={};for(const e of cur){const k=e.place||'기타';top[k]=(top[k]||0)+e.amount}const t3=Object.entries(top).sort((a,b)=>b[1]-a[1]).slice(0,3).map(([k,v])=>`${k} ${man(v)}`).join(', ');
+   $('mpHint').textContent=outs.length?`${cur.length}건${t3?' · '+t3:''}${pout||outs.some(e=>periodOf(e.date)===pv)?` · 지난달 ${won(pout)}`:''}`:'친구 만나거나 내 돈으로 쓴 걸 적어두면 한 달에 얼마나 쓰는지 볼 수 있어요.'}
+  const list=(mpAll?outs:cur).slice().sort((a,b)=>(b.date+(b.at||'')).localeCompare(a.date+(a.at||'')));$('mpCount').textContent=`${mpAll?'전체':'이번 달'} ${list.length}건`;$('mpMore').textContent=mpAll?'이번 달만 보기':'지난 기록도 보기';$('mpMore').hidden=!mpAll&&outs.length===cur.length;
   const L=$('mpList');L.textContent='';if(!list.length){const e=document.createElement('div');e.className='empty';e.textContent='아직 기록이 없어요.';L.appendChild(e)}
   for(const x of list){const isIn=x.cat==='mine.in',r=document.createElement('div');r.className='lrow'+(isIn?' plus':'')+(mpOpen===x.id?' open':'');const dd=document.createElement('span');dd.className='d';dd.textContent=shortDate(x.date);const dot=document.createElement('span');dot.className='dot';dot.style.background=isIn?'var(--green)':'#e07aa8';
     const t=document.createElement('div');t.className='t';const b=document.createElement('b');b.textContent=x.place||(isIn?'넣은 돈':'쓴 돈');const sp=document.createElement('span');sp.textContent=(isIn?'내 지갑에 넣음':x.method)+(x.memo?' · '+x.memo:'');t.append(b,sp);

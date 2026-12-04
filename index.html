@@ -14,7 +14,7 @@
 <title>우리집 자산관리(주)</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=Noto+Sans+KR:wght@400;500;700&family=VT323&display=swap">
-<link rel="stylesheet" href="style.css?v=43">
+<link rel="stylesheet" href="style.css?v=44">
 </head>
 <body>
 <div class="lock" id="lock">
@@ -187,14 +187,14 @@
   </div>
   <div class="bossview" id="myPocket" hidden>
     <section class="paper card">
-      <h2>👛 내 용돈 지갑 <small id="mpInfo"></small></h2>
+      <h2>👛 이번 달 내 용돈으로 쓴 돈 <small id="mpInfo"></small></h2>
       <div class="sendbig px" id="mpLeft">0원</div>
       <p class="hint" id="mpHint"></p>
     </section>
     <section class="paper card">
       <h2 id="mpFormTitle">용돈 기록</h2>
       <form id="mpForm" autocomplete="off">
-        <div class="seg kind" id="mpKind" role="group" aria-label="쓰기 또는 넣기"><button type="button" data-k="out" aria-pressed="true">💸 썼어요</button><button type="button" data-k="in" aria-pressed="false">💰 넣었어요</button></div>
+        <div class="seg kind" id="mpKind" role="group" aria-label="쓰기 또는 넣기" hidden><button type="button" data-k="out" aria-pressed="true">💸 썼어요</button></div>
         <div class="row">
           <input class="field" id="mpDate" type="date" aria-label="날짜">
           <input class="field" id="mpPlace" placeholder="어디서? (예: 친구 모임)" aria-label="어디서" maxlength="40">
@@ -210,7 +210,7 @@
       <h2>용돈 장부 <small id="mpCount"></small></h2>
       <div class="ledger" id="mpList"></div>
       <button class="btn gray mini" id="mpMore" type="button">지난 기록도 보기</button>
-      <p class="hint">여기 적은 돈은 공용 살림(생활비, 부서별 지출, 금고)과 완전히 따로예요. 카드값 맞추기용으로 결제 탭에만 "👛 내 용돈"으로 함께 보여요.</p>
+      <p class="hint">내 개인 돈으로 쓴 기록이에요. 공용 살림(생활비, 부서별 지출, 금고)과 완전히 따로예요. 카드값 맞추기용으로 결제 탭에만 "👛 내 용돈"으로 함께 보여요.</p>
     </section>
   </div>
   <div class="main" id="wifeMain">
@@ -449,7 +449,7 @@
 <div class="netbadge" id="netBadge" role="status" hidden></div>
 <div class="toast" id="toast" role="status"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js"></script>
-<script src="config.js?v=43"></script>
-<script src="app.js?v=43"></script>
+<script src="config.js?v=44"></script>
+<script src="app.js?v=44"></script>
 </body>
 </html>
