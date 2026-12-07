@@ -14,7 +14,7 @@
 <title>우리집 자산관리(주)</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=Noto+Sans+KR:wght@400;500;700&family=VT323&display=swap">
-<link rel="stylesheet" href="style.css?v=45">
+<link rel="stylesheet" href="style.css?v=46">
 </head>
 <body>
 <div class="lock" id="lock">
@@ -194,17 +194,26 @@
     <section class="paper card">
       <h2 id="mpFormTitle">용돈 기록</h2>
       <form id="mpForm" autocomplete="off">
-        <div class="seg kind" id="mpKind" role="group" aria-label="쓰기 또는 넣기" hidden><button type="button" data-k="out" aria-pressed="true">💸 썼어요</button></div>
+        <div class="seg kind" id="mpKind" role="group" aria-label="그냥 쓰기 또는 더치페이"><button type="button" data-k="out" aria-pressed="true">💸 내가 씀</button><button type="button" data-k="dutch" aria-pressed="false">🤝 더치페이</button></div>
         <div class="row">
           <input class="field" id="mpDate" type="date" aria-label="날짜">
           <input class="field" id="mpPlace" placeholder="어디서? (예: 친구 모임)" aria-label="어디서" maxlength="40">
         </div>
         <div class="places" id="mpPlaces" role="group" aria-label="자주 쓰는 곳"></div>
         <input class="field amt" id="mpAmt" inputmode="numeric" placeholder="금액" aria-label="금액">
+        <div id="mdBox" hidden>
+          <div class="advn"><button type="button" id="mdMinus" aria-label="인원 줄이기">−</button><b id="mdNum">4명</b><button type="button" id="mdPlus" aria-label="인원 늘리기">+</button><span>나 포함 인원 · N분의 1</span></div>
+          <p class="hint advhint" id="mdHintT"></p>
+        </div>
         <div class="seg tmeth" id="mpMethod" role="group" aria-label="결제수단"></div>
         <input class="field" id="mpMemo" placeholder="메모 (선택)" aria-label="메모" maxlength="60">
         <div class="row"><button class="btn" type="submit" id="mpSave">기록하기</button><button class="btn gray" type="button" id="mpCancel" style="flex:0 0 auto" hidden>수정 취소</button></div>
       </form>
+    </section>
+    <section class="paper card sendcard" id="mdCard" hidden>
+      <h2>🤝 더치페이 받을 돈 <small id="mdSum"></small></h2>
+      <div class="ledger" id="mdList"></div>
+      <p class="hint">줄을 누르면 사람별로 이름을 적고 [받았어요]를 누를 수 있어요. 내 용돈에는 내 몫만 기록돼요.</p>
     </section>
     <section class="paper card sendcard">
       <h2>용돈 장부 <small id="mpCount"></small></h2>
@@ -459,7 +468,7 @@
 <div class="netbadge" id="netBadge" role="status" hidden></div>
 <div class="toast" id="toast" role="status"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js"></script>
-<script src="config.js?v=45"></script>
-<script src="app.js?v=45"></script>
+<script src="config.js?v=46"></script>
+<script src="app.js?v=46"></script>
 </body>
 </html>

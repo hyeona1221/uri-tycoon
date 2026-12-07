@@ -482,14 +482,17 @@ $('fAdvMode').onclick=e=>{const a=e.target.closest('button')?.dataset.a;if(a){ad
 $('fAdvMinus').onclick=()=>{advN=Math.max(2,advN-1);advHint()};$('fAdvPlus').onclick=()=>{advN=Math.min(20,advN+1);advHint()};
 $('fAdvIn').addEventListener('input',e=>{const n=parseInt(e.target.value.replace(/[^0-9]/g,''),10)||0;e.target.value=n?n.toLocaleString('ko-KR'):'';advHint()});
 $('fAmt').addEventListener('input',()=>{if(kind==='adv')advHint()});
-function saveAdv(x,fn){const m=M(x.p);m.paid={...(m.paid||{})};m.paid.a=(m.paid.a||[]).map(y=>y.id===x.id?fn({...y}):y);saveMonth(x.p)}
+function saveAdv(x,fn){const key=x.own?'ma':'a',m=M(x.p);m.paid={...(m.paid||{})};m.paid[key]=(m.paid[key]||[]).map(y=>y.id===x.id?fn({...y}):y);saveMonth(x.p)}
+/* 내 용돈 더치페이: months.paid.ma (공용 살림 계산에는 안 들어감) */
+const allMineAdv=()=>Object.keys(S.months).flatMap(p=>((S.months[p]?.paid?.ma)||[]).map(x=>({...x,p,own:true})));
 let advOpenId=null;
 /* N분의 1 이면 나를 뺀 (N-1)명 몫으로 나눠 사람별로 받기. 이름은 people 에 저장, 받음은 back 에 pid 로 기록 */
 function advPeople(x){if(x.people)return x.people;if(!(x.n>1)||(x.back||[]).some(b=>!b.pid))return null;
   const k=x.n-1,tot=advOthers(x),per=Math.round(tot/k/10)*10;return Array.from({length:k},(_,i)=>({id:'p'+(i+1),name:'',amount:i===k-1?tot-per*(k-1):per}))}
-function renderAdv(){const card=$('advCard'),list=allAdv().sort((a,b)=>(b.date+(b.at||'')).localeCompare(a.date+(a.at||''))),pend=list.filter(x=>advLeft(x)>0),done=list.filter(x=>!advLeft(x)).slice(0,5);
-  card.hidden=!list.length;if(!list.length)return;const L=$('advList');L.textContent='';const tot=pend.reduce((s,x)=>s+advLeft(x),0);
-  $('advSum').textContent=tot?`받을 돈 ${won(tot)} · ${pend.length}건`:'모두 정산 완료!';
+function renderAdv(){renderAdvList(false);renderAdvList(true)}
+function renderAdvList(own){const card=$(own?'mdCard':'advCard'),list=(own?allMineAdv():allAdv()).sort((a,b)=>(b.date+(b.at||'')).localeCompare(a.date+(a.at||''))),pend=list.filter(x=>advLeft(x)>0),done=list.filter(x=>!advLeft(x)).slice(0,5);
+  card.hidden=!list.length;if(!list.length)return;const L=$(own?'mdList':'advList');L.textContent='';const tot=pend.reduce((s,x)=>s+advLeft(x),0);
+  $(own?'mdSum':'advSum').textContent=tot?`받을 돈 ${won(tot)} · ${pend.length}건`:'모두 정산 완료!';
   for(const x of [...pend,...done]){const left=advLeft(x),r=document.createElement('div');r.className='lrow adv'+(left?'':' done')+(advOpenId===x.id?' open':'');
     const dd=document.createElement('span');dd.className='d';dd.textContent=shortDate(x.date);const dot=document.createElement('span');dot.className='dot';dot.style.background=left?'var(--blue)':'var(--green)';
     const t=document.createElement('div');t.className='t';const b=document.createElement('b');b.textContent=x.place||'대신 결제';const sp=document.createElement('span');
@@ -511,9 +514,9 @@ function renderAdv(){const card=$('advCard'),list=allAdv().sort((a,b)=>(b.date+(
       acts.append(inp,ok)}
     else if(!ppl&&(x.back||[]).length){const un=document.createElement('button');un.textContent='받음 취소';un.onclick=()=>{saveAdv(x,y=>({...y,back:[]}));advOpenId=null;toast('받음을 취소했어요');render()};acts.append(un)}
     const del=document.createElement('button');del.textContent='삭제';del.onclick=()=>{if(!del.dataset.c){del.dataset.c='1';del.textContent='정말?';del.className='danger';setTimeout(()=>{if(del.isConnected){delete del.dataset.c;del.textContent='삭제';del.className=''}},3000);return}
-      const m=M(x.p);m.paid={...(m.paid||{}),a:(m.paid?.a||[]).filter(y=>y.id!==x.id)};saveMonth(x.p);if(x.expId&&S.expenses.some(e=>e.id===x.expId)){S.expenses=S.expenses.filter(e=>e.id!==x.expId);dbOp({k:'del',t:'expenses',col:'id',val:x.expId})}advOpenId=null;toast('삭제했어요 (내 몫 지출도 함께)');render()};
+      const key=x.own?'ma':'a',m=M(x.p);m.paid={...(m.paid||{}),[key]:(m.paid?.[key]||[]).filter(y=>y.id!==x.id)};saveMonth(x.p);if(x.expId&&[...S.expenses,...S.mine].some(e=>e.id===x.expId)){S.expenses=S.expenses.filter(e=>e.id!==x.expId);S.mine=S.mine.filter(e=>e.id!==x.expId);dbOp({k:'del',t:'expenses',col:'id',val:x.expId})}advOpenId=null;toast('삭제했어요 (내 몫 지출도 함께)');render()};
     acts.append(del);r.append(dd,dot,t,a,acts);
-    r.tabIndex=0;r.setAttribute('role','button');const tg=()=>{advOpenId=advOpenId===x.id?null:x.id;renderAdv()};r.addEventListener('click',e=>{if(e.target.closest('button,input'))return;tg()});r.addEventListener('keydown',e=>{if(e.target===r&&(e.key==='Enter'||e.key===' ')){e.preventDefault();tg()}});
+    r.tabIndex=0;r.setAttribute('role','button');const tg=()=>{advOpenId=advOpenId===x.id?null:x.id;renderAdvList(own)};r.addEventListener('click',e=>{if(e.target.closest('button,input'))return;tg()});r.addEventListener('keydown',e=>{if(e.target===r&&(e.key==='Enter'||e.key===' ')){e.preventDefault();tg()}});
     L.appendChild(r)}}
 
 /* ---------- installments (할부) ---------- */
@@ -559,12 +562,15 @@ function applyViews(){const t=appMode==='trip',boss=role==='boss';$('bossView').
   document.querySelectorAll('#wsub .bsubtab').forEach(x=>x.setAttribute('aria-selected',String(x.dataset.w===wsub)))}
 document.querySelectorAll('#wsub .bsubtab').forEach(x=>x.onclick=()=>{wsub=x.dataset.w;try{localStorage.setItem('uri-wsub',wsub)}catch(e){}applyViews();if(loaded)render()});
 let mpKind='out',mpMethod=null,mpEdit=null,mpAll=false,mpOpen=null;
-const MP_PLACES={out:['친구 모임','카페','선물','쇼핑'],in:['용돈 받음','모아둔 돈','선물 받음']};
+const MP_PLACES={out:['친구 모임','카페','선물','쇼핑'],dutch:['친구 모임','카페','맛집'],in:['용돈 받음','모아둔 돈','선물 받음']};
+let mdN=4;
 const mineBal=()=>S.mine.reduce((s,e)=>s+(e.cat==='mine.in'?e.amount:-e.amount),0);
-function mpSetKind(k){mpKind=k;$('mpKind').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.k===k)));$('mpMethod').hidden=k==='in';
+function mpSetKind(k){mpKind=k;$('mpKind').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.k===k)));$('mpMethod').hidden=k==='in';$('mdBox').hidden=k!=='dutch';$('mpAmt').placeholder=k==='dutch'?'내가 결제한 전체 금액':'금액';if(!mpEdit)$('mpSave').textContent=k==='dutch'?'더치페이 기록':'기록하기';mdHint();
   $('mpPlace').placeholder=k==='in'?'어디서 생긴 돈? (예: 용돈 받음)':'어디서? (예: 친구 모임)';mpPlaces()}
 function mpPlaces(){const box=$('mpPlaces');box.textContent='';const cur=$('mpPlace').value.trim();for(const p of MP_PLACES[mpKind]){const b=document.createElement('button');b.type='button';b.textContent=p;b.setAttribute('aria-pressed',String(cur===p));b.onclick=()=>{$('mpPlace').value=cur===p?'':p;mpPlaces();if(!$('mpAmt').value)$('mpAmt').focus()};box.appendChild(b)}}
 function mpMethods(){const box=$('mpMethod');box.textContent='';if(!mpMethod)mpMethod=METHODS[0];for(const m of METHODS){const b=document.createElement('button');b.type='button';b.dataset.m=m;const mm=/^(.+)(\(.+\))$/.exec(m);if(mm){b.append(mm[1]);const sm=document.createElement('small');sm.textContent=mm[2];b.appendChild(sm)}else b.textContent=m;b.setAttribute('aria-pressed',String(mpMethod===m));b.onclick=()=>{mpMethod=m;mpMethods()};box.appendChild(b)}}
+function mdHint(){$('mdNum').textContent=mdN+'명';const t=parseInt(($('mpAmt').value||'').replace(/[^0-9]/g,''),10)||0;if(!t){$('mdHintT').textContent=`전체 금액을 넣으면 ${mdN}명으로 나눠요.`;return}const mine=Math.round(t/mdN/10)*10;$('mdHintT').textContent=`내 몫 ${won(mine)} (내 용돈으로 기록) · 받을 돈 ${won(t-mine)}`}
+$('mdMinus').onclick=()=>{mdN=Math.max(2,mdN-1);mdHint()};$('mdPlus').onclick=()=>{mdN=Math.min(20,mdN+1);mdHint()};$('mpAmt').addEventListener('input',()=>{if(mpKind==='dutch')mdHint()});
 $('mpKind').onclick=e=>{const k=e.target.closest('button')?.dataset.k;if(k&&!mpEdit)mpSetKind(k)};
 $('mpPlace').addEventListener('input',mpPlaces);$('mpDate').value=today;
 $('mpAmt').addEventListener('input',e=>{const n=parseInt(e.target.value.replace(/[^0-9]/g,''),10)||0;e.target.value=n?n.toLocaleString('ko-KR'):''});
@@ -572,6 +578,10 @@ function mpReset(){mpEdit=null;$('mpForm').reset();$('mpDate').value=today;$('mp
 $('mpCancel').onclick=()=>{mpReset();render()};
 $('mpMore').onclick=()=>{mpAll=!mpAll;renderMine()};
 $('mpForm').onsubmit=e=>{e.preventDefault();const amount=parseInt($('mpAmt').value.replace(/[^0-9]/g,''),10)||0;if(!amount){toast('금액을 넣어주세요');$('mpAmt').focus();return}
+  if(mpKind==='dutch'&&!mpEdit){const mine=Math.round(amount/mdN/10)*10,date=$('mpDate').value||today,p=periodOf(date),place=$('mpPlace').value.trim().slice(0,40),memo=$('mpMemo').value.trim().slice(0,60),expId=crypto.randomUUID();
+    const er={id:expId,cat:'mine',place,amount:mine,method:mpMethod,memo:`[더치페이] ${mdN}명 중 1${memo?' '+memo:''}`.slice(0,60),date};S.mine.push({...er,at:new Date().toISOString()});dbOp({k:'ins',t:'expenses',rows:er});
+    const rec={id:crypto.randomUUID(),date,place,total:amount,mine,n:mdN,method:mpMethod,memo,expId,back:[],at:new Date().toISOString()};rec.people=advPeople(rec);
+    const m=M(p);m.paid={...(m.paid||{})};m.paid.ma=[...(m.paid.ma||[]),rec];saveMonth(p);play('coin');toast(`더치페이 기록! 내 몫 ${won(mine)} · 받을 돈 ${won(amount-mine)}`);mpReset();render();return}
   const rec={cat:mpKind==='in'?'mine.in':'mine',place:$('mpPlace').value.trim().slice(0,40),amount,method:mpKind==='in'?'내 지갑':mpMethod,memo:$('mpMemo').value.trim().slice(0,60),date:$('mpDate').value||today};
   if(mpEdit){const x=S.mine.find(y=>y.id===mpEdit);if(x)Object.assign(x,rec);dbOp({k:'upd',t:'expenses',data:rec,col:'id',val:mpEdit},'수정했어요')}
   else{const id=crypto.randomUUID();S.mine.push({id,...rec,at:new Date().toISOString()});dbOp({k:'ins',t:'expenses',rows:{id,...rec}});play('coin');
@@ -585,7 +595,7 @@ function renderMine(){if(role==='boss'||wsub!=='mine'||appMode==='trip')return;i
   const list=(mpAll?outs:cur).slice().sort((a,b)=>(b.date+(b.at||'')).localeCompare(a.date+(a.at||'')));$('mpCount').textContent=`${mpAll?'전체':'이번 달'} ${list.length}건`;$('mpMore').textContent=mpAll?'이번 달만 보기':'지난 기록도 보기';$('mpMore').hidden=!mpAll&&outs.length===cur.length;
   const L=$('mpList');L.textContent='';if(!list.length){const e=document.createElement('div');e.className='empty';e.textContent='아직 기록이 없어요.';L.appendChild(e)}
   for(const x of list){const isIn=x.cat==='mine.in',r=document.createElement('div');r.className='lrow'+(isIn?' plus':'')+(mpOpen===x.id?' open':'');const dd=document.createElement('span');dd.className='d';dd.textContent=shortDate(x.date);const dot=document.createElement('span');dot.className='dot';dot.style.background=isIn?'var(--green)':'#e07aa8';
-    const t=document.createElement('div');t.className='t';const b=document.createElement('b');b.textContent=x.place||(isIn?'넣은 돈':'쓴 돈');const sp=document.createElement('span');sp.textContent=(isIn?'내 지갑에 넣음':x.method)+(x.memo?' · '+x.memo:'');t.append(b,sp);
+    const t=document.createElement('div');t.className='t';const b=document.createElement('b');b.textContent=x.place||(isIn?'넣은 돈':'쓴 돈');const sp=document.createElement('span');sp.textContent=(isIn?'내 지갑에 넣음':x.method)+(x.memo?' · '+x.memo.replace(/^\[더치페이\] (\d+)명 중 1/,'🤝 더치페이 내 몫 ($1명)'):'');t.append(b,sp);
     const a=document.createElement('span');a.className='a'+(isIn?' pos':'');a.textContent=(isIn?'+':'')+x.amount.toLocaleString('ko-KR');
     const acts=document.createElement('div');acts.className='acts';const ed=document.createElement('button');ed.textContent='수정';ed.onclick=()=>{mpEdit=x.id;mpOpen=null;mpSetKind(isIn?'in':'out');mpMethod=isIn?mpMethod:x.method;mpMethods();$('mpDate').value=x.date;$('mpPlace').value=x.place||'';$('mpAmt').value=x.amount.toLocaleString('ko-KR');$('mpMemo').value=x.memo||'';mpPlaces();$('mpFormTitle').textContent='용돈 기록 수정';$('mpSave').textContent='수정 저장';$('mpCancel').hidden=false;$('mpForm').scrollIntoView({block:'center'});$('mpAmt').focus()};
     const del=document.createElement('button');del.textContent='삭제';del.onclick=()=>{if(!del.dataset.c){del.dataset.c='1';del.textContent='정말?';del.className='danger';setTimeout(()=>{if(del.isConnected){delete del.dataset.c;del.textContent='삭제';del.className=''}},3000);return}
@@ -944,7 +954,7 @@ function renderVault(){const L=$('vList');L.textContent='';const st=vStart(),mv=
 let payOpen=null;
 function renderPay(){
   $('payPeriod').textContent=periodLabel(ym);
-  const ex=[...exOf(ym),...advOf(ym).filter(x=>advOthers(x)>0).map(x=>({id:x.id,date:x.date,at:x.at,cat:'etc',place:x.place,amount:advOthers(x),method:x.method,memo:'🤝 대신 결제한 남의 몫'})),...S.tripEx.filter(e=>periodOf(e.date)===ym).map(e=>({...e,cat:'etc',memo:'✈️ 여행'+((tripById(e.tid)||{}).name?' · '+tripById(e.tid).name:'')})),...S.mine.filter(e=>e.cat==='mine'&&periodOf(e.date)===ym).map(e=>({...e,cat:'etc',memo:'👛 내 용돈'+(e.memo?' · '+e.memo:'')}))];const tot=ex.reduce((s,e)=>s+e.amount,0);$('payTotal').textContent=won(tot);
+  const ex=[...exOf(ym),...advOf(ym).filter(x=>advOthers(x)>0).map(x=>({id:x.id,date:x.date,at:x.at,cat:'etc',place:x.place,amount:advOthers(x),method:x.method,memo:'🤝 대신 결제한 남의 몫'})),...S.tripEx.filter(e=>periodOf(e.date)===ym).map(e=>({...e,cat:'etc',memo:'✈️ 여행'+((tripById(e.tid)||{}).name?' · '+tripById(e.tid).name:'')})),...S.mine.filter(e=>e.cat==='mine'&&periodOf(e.date)===ym).map(e=>({...e,cat:'etc',memo:'👛 내 용돈'+(e.memo?' · '+e.memo:'')})),...allMineAdv().filter(x=>periodOf(x.date)===ym&&advOthers(x)>0).map(x=>({id:x.id,date:x.date,at:x.at,cat:'etc',place:x.place,amount:advOthers(x),method:x.method,memo:'👛 더치페이 남의 몫'}))];const tot=ex.reduce((s,e)=>s+e.amount,0);$('payTotal').textContent=won(tot);
   const g={};for(const e of ex){const k=(e.method||'기타').trim()||'기타';(g[k]=g[k]||{sum:0,n:0,items:[]});g[k].sum+=e.amount;g[k].n++;g[k].items.push(e)}
   const rows=Object.entries(g).sort((a,b)=>b[1].sum-a[1].sum);const box=$('payList');box.textContent='';
   if(!rows.length){const d=document.createElement('div');d.className='empty';d.textContent='이번 기간 결재 내역이 없어요.';box.appendChild(d);return}
