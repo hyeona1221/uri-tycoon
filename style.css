@@ -472,7 +472,7 @@ button,input,select,label,[role="button"],.tab,.role{touch-action:manipulation}
 .tripscene{position:relative;border:3px solid var(--edge);border-radius:4px;overflow-x:auto;overflow-y:hidden;background:#d9cbb0;margin-bottom:8px;scrollbar-width:thin}
 .tripstage{position:relative;width:max(73.1%,555px);margin:0 auto;container-type:inline-size;overflow:hidden}
 .tripstage img{display:block;width:100%;height:auto}
-.tripstage[data-img="pack"] .tbub{left:24.5%;top:5.5%;transform:none;min-width:15.5%;min-height:12%}
+.tripstage[data-img="pack"] .tbub{left:23%;top:3%;transform:none}
 .tripstage[data-img="winter"] .tbub{left:47%;top:3%;transform:none}
 .tripstage[data-img="summer"]{width:max(36%,280px)}
 .tripstage[data-img="summer"] .tbub{font-size:4cqw;padding:1.2cqw 3cqw}
