@@ -14,7 +14,7 @@
 <title>우리집 자산관리(주)</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=Noto+Sans+KR:wght@400;500;700&family=VT323&display=swap">
-<link rel="stylesheet" href="style.css?v=47">
+<link rel="stylesheet" href="style.css?v=48">
 </head>
 <body>
 <div class="lock" id="lock">
@@ -72,8 +72,11 @@
     <button type="button" class="mode" role="tab" data-m="trip" aria-selected="false">✈️ 여행</button>
   </div>
   <section class="tripscene" id="tripScene" aria-label="여행 장면" hidden>
-    <img id="tripImg" src="assets/trip_pack.webp" alt="" width="1024" height="768">
-    <div class="tbub" id="tripBub"></div>
+    <div class="tripbg" id="tripBg" aria-hidden="true"></div>
+    <div class="tripstage" id="tripStage">
+      <img id="tripImg" src="assets/trip_pack.webp" alt="" width="1632" height="600">
+      <div class="tbub" id="tripBub"></div>
+    </div>
   </section>
 
   <section class="scene" id="scene" aria-label="우리집 자산관리 사무실">
@@ -468,7 +471,7 @@
 <div class="netbadge" id="netBadge" role="status" hidden></div>
 <div class="toast" id="toast" role="status"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js"></script>
-<script src="config.js?v=47"></script>
-<script src="app.js?v=47"></script>
+<script src="config.js?v=48"></script>
+<script src="app.js?v=48"></script>
 </body>
 </html>

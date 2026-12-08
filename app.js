@@ -420,7 +420,7 @@ function tripLines(t){if(!t)return ['다음 여행','어디로 갈까? ✈️'];
   return left>=0?['즐거웠다!',`${man(left)} 아꼈어요 🧳`]:['즐거웠다!',`예산보다 ${man(-left)} 더 씀`]}
 function renderTrip(){const t=ongoing();$('tripTag').hidden=!t;if(t)$('tripTag').textContent=`출장 중 ✈️`;
   if(appMode!=='trip')return;const sel=pickTrip();
-  $('tripImg').src=!sel||tripState(sel)==='soon'?'assets/trip_pack.webp':sel.theme==='winter'?'assets/trip_winter.webp':'assets/trip_summer.webp';
+  {const k=!sel||tripState(sel)==='soon'?'pack':sel.theme==='winter'?'winter':'summer';if($('tripStage').dataset.img!==k){$('tripStage').dataset.img=k;$('tripImg').src=`assets/trip_${k}.webp`;$('tripBg').style.backgroundImage=`url(assets/trip_${k}.webp)`;const sc=$('tripScene');requestAnimationFrame(()=>{if(sc.scrollWidth>sc.clientWidth)sc.scrollLeft=(sc.scrollWidth-sc.clientWidth)*(k==='pack'?.15:.3)})}}
   $('tripImg').alt=!sel||tripState(sel)==='soon'?'도트 그림: 가족이 여행 짐을 싸는 모습':sel.theme==='winter'?'도트 그림: 눈썰매장에서 겨울 휴가를 보내는 가족':'도트 그림: 바닷가에서 여름 휴가를 보내는 가족';
   {const b=$('tripBub');b.textContent='';tripLines(sel).forEach((x,i)=>{if(i)b.appendChild(document.createElement('br'));const sp=document.createElement('span');sp.textContent=x;if(i===1)sp.className='hl';b.appendChild(sp)})}
   const C=$('tripChips');C.textContent='';const L=allTrips().filter(x=>tripState(x)!=='done'||(sel&&x.id===sel.id)).sort((a,b)=>b.start.localeCompare(a.start));renderStamps(sel);
