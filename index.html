@@ -14,7 +14,7 @@
 <title>우리집 자산관리(주)</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=Noto+Sans+KR:wght@400;500;700&family=VT323&display=swap">
-<link rel="stylesheet" href="style.css?v=50">
+<link rel="stylesheet" href="style.css?v=51">
 </head>
 <body>
 <div class="lock" id="lock">
@@ -146,6 +146,7 @@
           <input class="field" id="hpDate" type="date" aria-label="날짜">
           <input class="field" id="hpPlace" placeholder="어디에 썼나요? (예: 점심)" aria-label="사용처">
         </div>
+        <div class="dchips" data-for="hpDate" role="group" aria-label="날짜 빨리 고르기"><button type="button" data-d="0">오늘</button><button type="button" data-d="1">어제</button></div>
         <input class="field amt" id="hpAmt" inputmode="numeric" placeholder="금액" aria-label="금액">
         <input class="field" id="hpMemo" placeholder="메모 (선택)" aria-label="메모">
         <button class="btn blue" type="submit">용돈에서 쓰기</button>
@@ -202,6 +203,7 @@
           <input class="field" id="mpDate" type="date" aria-label="날짜">
           <input class="field" id="mpPlace" placeholder="어디서? (예: 친구 모임)" aria-label="어디서" maxlength="40">
         </div>
+        <div class="dchips" data-for="mpDate" role="group" aria-label="날짜 빨리 고르기"><button type="button" data-d="0">오늘</button><button type="button" data-d="1">어제</button></div>
         <div class="places" id="mpPlaces" role="group" aria-label="자주 쓰는 곳"></div>
         <input class="field amt" id="mpAmt" inputmode="numeric" placeholder="금액" aria-label="금액">
         <div id="mdBox" hidden>
@@ -238,8 +240,9 @@
       <!-- OFFICE -->
       <div class="view two" data-view="office">
         <section class="paper card">
-          <h2>받은 돈에서 내야 할 것 <small id="oFxCount"></small></h2>
+          <h2 class="acch"><button type="button" class="accbtn" data-acc="fixed" aria-expanded="true" aria-controls="acc-fixed">받은 돈에서 내야 할 것 <small id="oFxCount"></small><span class="chev" aria-hidden="true">▾</span></button></h2>
           <div class="pbar" id="oFxBar"><i></i><span></span></div>
+          <div class="accbody" id="acc-fixed">
           <div class="fx" id="oFx" style="margin-top:6px"></div>
           <p class="hint">빠져나가거나 이체하면 눌러서 결재 도장을 찍어요. 결재 안 된 항목 금액은 예약금으로 묶여요.</p>
           <button class="btn gray mini" id="fxEditBtn" type="button">✏️ 고정비 항목 수정</button>
@@ -251,6 +254,7 @@
             <p class="hint" id="fxEdSum"></p>
             <p class="hint">바꾼 금액은 이번 달부터 적용돼요. 지난 달 정산과 금고는 그대로예요. 뺀 항목의 지난 도장 기록도 남아 있어요.</p>
             <div class="row"><button class="btn" id="fxSave" type="button">저장</button><button class="btn gray" id="fxCancel" type="button" style="flex:0 0 auto">취소</button></div>
+          </div>
           </div>
           <h2 style="margin-top:14px">이번 달 받은 돈 <small id="recvPeriod">남편이 보낸 돈</small></h2>
           <div class="row"><input class="field amt" id="recvIn" inputmode="numeric" placeholder="0" aria-label="받은 돈"><button class="btn" id="recvSave" type="button" style="flex:0 0 auto">저장</button></div>
@@ -276,69 +280,7 @@
       <div class="view" data-view="var" hidden>
         <section class="paper card">
           <div class="daily" data-daily style="margin-bottom:10px"></div>
-          <h2 id="formTitle">품의서 작성</h2>
-          <form id="form" autocomplete="off">
-            <div class="scan" id="scanBox" hidden>
-              <label class="btn blue scanbtn"><input type="file" id="scanCam" accept="image/*" capture="environment" hidden>📷 영수증 찍기</label>
-              <label class="btn gray scanbtn"><input type="file" id="scanPick" accept="image/*" hidden>🖼 사진에서 고르기</label>
-            </div>
-            <p class="scanmsg" id="scanMsg" hidden></p>
-            <div class="seg kind" id="fKind" role="group" aria-label="지출 또는 부수입">
-              <button type="button" data-k="exp" aria-pressed="true">💸 지출</button>
-              <button type="button" data-k="inc" aria-pressed="false">🥕 부수입</button>
-              <button type="button" data-k="adv" aria-pressed="false">🤝 대신 결제</button>
-            </div>
-            <div class="row">
-              <input class="field" id="fDate" type="date" aria-label="날짜">
-              <input class="field" id="fPlace" placeholder="사용처 (예: 하나로마트)" aria-label="사용처">
-            </div>
-            <div class="places" id="fPlaces" role="group" aria-label="자주 쓰는 사용처"></div>
-            <input class="field amt" id="fAmt" inputmode="numeric" placeholder="금액" aria-label="금액">
-            <div id="fAdvBox" hidden>
-              <div class="seg" id="fAdvMode" role="group" aria-label="내 몫 나누기">
-                <button type="button" data-a="n" aria-pressed="true">N분의 1</button>
-                <button type="button" data-a="mine" aria-pressed="false">내 몫 직접</button>
-                <button type="button" data-a="none" aria-pressed="false">내 몫 없음</button>
-              </div>
-              <div class="advn" id="fAdvNBox"><button type="button" id="fAdvMinus" aria-label="인원 줄이기">−</button><b id="fAdvNum">4명</b><button type="button" id="fAdvPlus" aria-label="인원 늘리기">+</button><span>나 포함 인원</span></div>
-              <input class="field" id="fAdvIn" inputmode="numeric" placeholder="내 몫 금액" aria-label="내 몫 금액" hidden>
-              <p class="hint advhint" id="fAdvHint"></p>
-            </div>
-            <div class="depts" id="fDepts" role="group" aria-label="부서"></div>
-            <div id="fDestBox" hidden>
-              <div class="seg" id="fDest" role="group" aria-label="넣을 곳">
-                <button type="button" data-d="month" aria-pressed="true">이번 달 생활비에 더하기</button>
-                <button type="button" data-d="vault" aria-pressed="false">금고에 바로 넣기</button>
-              </div>
-              <p class="hint" id="fDestHint"></p>
-            </div>
-            <div class="seg" id="fMethod" role="group" aria-label="결제수단">
-              <button type="button" data-m="국민카드" aria-pressed="true">국민카드</button>
-              <button type="button" data-m="하나카드" aria-pressed="false">하나카드</button>
-              <button type="button" data-m="토스카드" aria-pressed="false">토스카드</button>
-              <button type="button" data-m="토스뱅크" aria-pressed="false">토스뱅크</button>
-              <button type="button" data-m="네이버페이" aria-pressed="false">네이버페이</button>
-              <button type="button" data-m="남편결제" aria-pressed="false">남편결제</button>
-              <button type="button" data-m="우리(행복카드)" aria-pressed="false">우리<small>(행복카드)</small></button>
-              <button type="button" data-m="카카오페이" aria-pressed="false">카카오페이</button>
-            </div>
-            <input class="field" id="fMethodCustom" placeholder="결제수단 직접 입력 (예: 현금, 지역화폐)" aria-label="결제수단 직접 입력">
-            <div id="fInstBox">
-              <div class="seg" id="fInst" role="group" aria-label="할부">
-                <button type="button" data-n="1" aria-pressed="true">일시불</button>
-                <button type="button" data-n="2" aria-pressed="false">2개월</button>
-                <button type="button" data-n="3" aria-pressed="false">3개월</button>
-                <button type="button" data-n="6" aria-pressed="false">6개월</button>
-                <button type="button" data-n="12" aria-pressed="false">12개월</button>
-              </div>
-              <p class="hint" id="fInstHint" hidden></p>
-            </div>
-            <input class="field" id="fMemo" placeholder="메모 (선택)" aria-label="메모">
-            <div class="row">
-              <button class="btn" id="fSubmit" type="submit">결재 올리기</button>
-              <button class="btn gray" id="fCancel" type="button" hidden style="flex:0 0 auto">수정 취소</button>
-            </div>
-          </form>
+          <button class="btn cta" id="openSheetBtn" type="button">＋ 품의서 작성 <small>지출 · 부수입 · 대신 결제</small></button>
         </section>
         <section class="paper card" id="ledgerCard">
           <div class="pnav" role="group" aria-label="보는 기간">
@@ -438,12 +380,15 @@
           </form>
         </section>
         <section class="paper card">
-          <h2>금고 입출금 내역 <small id="vCount"></small></h2>
+          <h2 class="acch"><button type="button" class="accbtn" data-acc="vlist" aria-expanded="true" aria-controls="acc-vlist">금고 입출금 내역 <small id="vCount"></small><span class="chev" aria-hidden="true">▾</span></button></h2>
+          <div class="accbody" id="acc-vlist">
           <div class="ledger" id="vList"></div>
           <p class="hint">줄을 누르면 수정·삭제 버튼이 나와요. 부수입은 결재 장부에서 고쳐요.</p>
+          </div>
         </section>
         <section class="paper card">
-          <h2>월별 정산</h2>
+          <h2 class="acch"><button type="button" class="accbtn" data-acc="hist" aria-expanded="true" aria-controls="acc-hist">월별 정산 · PDF 저장<span class="chev" aria-hidden="true">▾</span></button></h2>
+          <div class="accbody" id="acc-hist">
           <div class="histl" id="hist"></div>
           <p class="hint">남은 돈 = 받은 돈 − 고정비 − 변동비 · 기간은 25일 ~ 다음 달 24일 · 줄을 누르면 그 달 결산을 볼 수 있어요</p>
           <div class="pdfpick">
@@ -451,6 +396,7 @@
             <div class="row"><label class="tl">부터<select class="field" id="pdfFrom"></select></label><label class="tl">까지<select class="field" id="pdfTo"></select></label></div>
             <div class="row"><button class="btn gray mini" id="pdfThis" type="button">이번 달만</button><button class="btn gray mini" id="pdfAll" type="button">전체 기간</button></div>
             <button class="btn" id="fullPdfBtn" type="button">고른 기간 PDF 저장</button>
+          </div>
           </div>
         </section>
         <section class="paper card">
@@ -469,9 +415,81 @@
   </div>
 </div>
 <div class="netbadge" id="netBadge" role="status" hidden></div>
+<button class="fab" id="fab" type="button" aria-label="품의서 작성" hidden>＋</button>
+<div class="sheetwrap" id="sheet" hidden>
+  <div class="sheet paper" role="dialog" aria-modal="true" aria-labelledby="formTitle">
+    <div class="sheetgrab" aria-hidden="true"></div>
+    <button class="sheetx" id="sheetX" type="button" aria-label="닫기">✕</button>
+    <h2 id="formTitle">품의서 작성</h2>
+          <form id="form" autocomplete="off">
+            <div class="scan" id="scanBox" hidden>
+              <label class="btn blue scanbtn"><input type="file" id="scanCam" accept="image/*" capture="environment" hidden>📷 영수증 찍기</label>
+              <label class="btn gray scanbtn"><input type="file" id="scanPick" accept="image/*" hidden>🖼 사진에서 고르기</label>
+            </div>
+            <p class="scanmsg" id="scanMsg" hidden></p>
+            <div class="seg kind" id="fKind" role="group" aria-label="지출 또는 부수입">
+              <button type="button" data-k="exp" aria-pressed="true">💸 지출</button>
+              <button type="button" data-k="inc" aria-pressed="false">🥕 부수입</button>
+              <button type="button" data-k="adv" aria-pressed="false">🤝 대신 결제</button>
+            </div>
+            <div class="row">
+              <input class="field" id="fDate" type="date" aria-label="날짜">
+              <input class="field" id="fPlace" placeholder="사용처 (예: 하나로마트)" aria-label="사용처">
+            </div>
+            <div class="dchips" data-for="fDate" role="group" aria-label="날짜 빨리 고르기"><button type="button" data-d="0">오늘</button><button type="button" data-d="1">어제</button></div>
+            <div class="places" id="fPlaces" role="group" aria-label="자주 쓰는 사용처"></div>
+            <input class="field amt" id="fAmt" inputmode="numeric" placeholder="금액" aria-label="금액">
+            <div id="fAdvBox" hidden>
+              <div class="seg" id="fAdvMode" role="group" aria-label="내 몫 나누기">
+                <button type="button" data-a="n" aria-pressed="true">N분의 1</button>
+                <button type="button" data-a="mine" aria-pressed="false">내 몫 직접</button>
+                <button type="button" data-a="none" aria-pressed="false">내 몫 없음</button>
+              </div>
+              <div class="advn" id="fAdvNBox"><button type="button" id="fAdvMinus" aria-label="인원 줄이기">−</button><b id="fAdvNum">4명</b><button type="button" id="fAdvPlus" aria-label="인원 늘리기">+</button><span>나 포함 인원</span></div>
+              <input class="field" id="fAdvIn" inputmode="numeric" placeholder="내 몫 금액" aria-label="내 몫 금액" hidden>
+              <p class="hint advhint" id="fAdvHint"></p>
+            </div>
+            <div class="depts" id="fDepts" role="group" aria-label="부서"></div>
+            <div id="fDestBox" hidden>
+              <div class="seg" id="fDest" role="group" aria-label="넣을 곳">
+                <button type="button" data-d="month" aria-pressed="true">이번 달 생활비에 더하기</button>
+                <button type="button" data-d="vault" aria-pressed="false">금고에 바로 넣기</button>
+              </div>
+              <p class="hint" id="fDestHint"></p>
+            </div>
+            <div class="seg" id="fMethod" role="group" aria-label="결제수단">
+              <button type="button" data-m="국민카드" aria-pressed="true">국민카드</button>
+              <button type="button" data-m="하나카드" aria-pressed="false">하나카드</button>
+              <button type="button" data-m="토스카드" aria-pressed="false">토스카드</button>
+              <button type="button" data-m="토스뱅크" aria-pressed="false">토스뱅크</button>
+              <button type="button" data-m="네이버페이" aria-pressed="false">네이버페이</button>
+              <button type="button" data-m="남편결제" aria-pressed="false">남편결제</button>
+              <button type="button" data-m="우리(행복카드)" aria-pressed="false">우리<small>(행복카드)</small></button>
+              <button type="button" data-m="카카오페이" aria-pressed="false">카카오페이</button>
+            </div>
+            <input class="field" id="fMethodCustom" placeholder="결제수단 직접 입력 (예: 현금, 지역화폐)" aria-label="결제수단 직접 입력">
+            <div id="fInstBox">
+              <div class="seg" id="fInst" role="group" aria-label="할부">
+                <button type="button" data-n="1" aria-pressed="true">일시불</button>
+                <button type="button" data-n="2" aria-pressed="false">2개월</button>
+                <button type="button" data-n="3" aria-pressed="false">3개월</button>
+                <button type="button" data-n="6" aria-pressed="false">6개월</button>
+                <button type="button" data-n="12" aria-pressed="false">12개월</button>
+              </div>
+              <p class="hint" id="fInstHint" hidden></p>
+            </div>
+            <input class="field" id="fMemo" placeholder="메모 (선택)" aria-label="메모">
+            <div class="row">
+              <button class="btn" id="fSubmit" type="submit">결재 올리기</button>
+              <button class="btn gray" id="fCancel" type="button" hidden style="flex:0 0 auto">수정 취소</button>
+            </div>
+          </form>
+  </div>
+</div>
+<div class="snack" id="snack" role="status" hidden><span id="snackMsg"></span><button type="button" id="snackUndo">되돌리기</button></div>
 <div class="toast" id="toast" role="status"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js"></script>
-<script src="config.js?v=50"></script>
-<script src="app.js?v=50"></script>
+<script src="config.js?v=51"></script>
+<script src="app.js?v=51"></script>
 </body>
 </html>

@@ -288,7 +288,7 @@ function incRow(x){const r=document.createElement('div');r.className='lrow plus'
   const t=document.createElement('div');t.className='t';const b=document.createElement('b');b.textContent=x.place||'부수입';const s=document.createElement('span');s.textContent=`부수입 → ${x.to==='vault'?'금고':'생활비'}${x.memo?' · '+x.memo:''}`;t.append(b,s);
   const a=document.createElement('span');a.className='a pos';a.textContent='+'+x.amount.toLocaleString('ko-KR');
   const acts=document.createElement('div');acts.className='acts';const ed=document.createElement('button');ed.textContent='수정';ed.onclick=()=>startEditInc(x);const del=document.createElement('button');del.textContent='삭제';
-  del.onclick=()=>{if(del.dataset.c){removeInc(x.p,x.id);saveMonth(x.p);toast('삭제했어요');render()}else{del.dataset.c='1';del.textContent='정말?';del.className='danger';setTimeout(()=>{if(del.isConnected){delete del.dataset.c;del.textContent='삭제';del.className=''}},3000)}};
+  del.onclick=()=>{const orig=incOf(x.p).find(y=>y.id===x.id);removeInc(x.p,x.id);saveMonth(x.p);render();snack(`'${x.place||'부수입'}' 삭제했어요`,()=>{if(orig){addInc(x.p,orig);saveMonth(x.p)}})};
   acts.append(ed,del);r.append(dd,dot,t,a,acts);rowToggle(r);return r}
 function removeInc(p,id){const m=M(p);m.paid={...(m.paid||{}),i:(m.paid?.i||[]).filter(y=>y.id!==id)}}
 function addInc(p,rec){const m=M(p);m.paid={...(m.paid||{})};m.paid.i=[...(m.paid.i||[]),rec]}
@@ -468,8 +468,7 @@ function renderTrip(){const t=ongoing();$('tripTag').hidden=!t;if(t)$('tripTag')
   for(const x of ex){const r=document.createElement('div');r.className='lrow'+(tOpenEx===x.id?' open':'');const dd=document.createElement('span');dd.className='d';dd.textContent=shortDate(x.date);const dot=document.createElement('span');dot.className='dot';dot.style.background='var(--sky)';
     const tt=document.createElement('div');tt.className='t';const b=document.createElement('b');b.textContent=x.place||(TSUB.find(s=>s[0]===x.sub)||TSUB[5])[1];const s2=document.createElement('span');s2.textContent=`${(TSUB.find(s=>s[0]===x.sub)||TSUB[5])[1]} · ${x.method}${x.memo?' · '+x.memo:''}`;tt.append(b,s2);
     const a=document.createElement('span');a.className='a';a.textContent=x.amount.toLocaleString('ko-KR');
-    const acts=document.createElement('div');acts.className='acts';const eb2=document.createElement('button');eb2.textContent='수정';eb2.onclick=()=>{tEditEx=x.id;tOpenEx=null;renderTrip();const fm=document.querySelector('.tadd');if(fm)fm.scrollIntoView({block:'center'})};const del=document.createElement('button');del.textContent='삭제';del.onclick=()=>{if(!del.dataset.c){del.dataset.c='1';del.textContent='정말?';del.className='danger';setTimeout(()=>{if(del.isConnected){delete del.dataset.c;del.textContent='삭제';del.className=''}},3000);return}
-      S.tripEx=S.tripEx.filter(y=>y.id!==x.id);tOpenEx=null;if(tEditEx===x.id)tEditEx=null;dbOp({k:'del',t:'expenses',col:'id',val:x.id},'삭제했어요');render()};acts.append(eb2,del);
+    const acts=document.createElement('div');acts.className='acts';const eb2=document.createElement('button');eb2.textContent='수정';eb2.onclick=()=>{tEditEx=x.id;tOpenEx=null;renderTrip();const fm=document.querySelector('.tadd');if(fm)fm.scrollIntoView({block:'center'})};const del=document.createElement('button');del.textContent='삭제';del.onclick=()=>{S.tripEx=S.tripEx.filter(y=>y.id!==x.id);tOpenEx=null;if(tEditEx===x.id)tEditEx=null;dbOp({k:'del',t:'expenses',col:'id',val:x.id});render();snack(`'${x.place||'여행 지출'}' 삭제했어요`,()=>{S.tripEx.push(x);dbOp({k:'ins',t:'expenses',rows:rowRec(x)})})};acts.append(eb2,del);
     r.append(dd,dot,tt,a,acts);r.tabIndex=0;r.setAttribute('role','button');const tg=()=>{tOpenEx=tOpenEx===x.id?null:x.id;renderTrip()};r.addEventListener('click',e=>{if(e.target.closest('button'))return;tg()});r.addEventListener('keydown',e=>{if(e.target===r&&(e.key==='Enter'||e.key===' ')){e.preventDefault();tg()}});list.appendChild(r)}
   card.appendChild(list);
   const tools=document.createElement('div');tools.className='row tools';const eb=document.createElement('button');eb.className='btn gray mini';eb.type='button';eb.textContent='✏️ 여행 수정';eb.onclick=()=>tOpen(sel);
@@ -564,12 +563,12 @@ function renderPocket(){if(role!=='boss')return;const list=pocketOf(ym).sort((a,
     const t=document.createElement('div');t.className='t';const b=document.createElement('b');b.textContent=x.place||'용돈 지출';const sp=document.createElement('span');sp.textContent='남편용돈'+(x.memo?' · '+x.memo:'');t.append(b,sp);
     const a=document.createElement('span');a.className='a';a.textContent=x.amount.toLocaleString('ko-KR');
     const acts=document.createElement('div');acts.className='acts';const del=document.createElement('button');del.textContent='삭제';
-    del.onclick=()=>{if(del.dataset.c){S.pocket=S.pocket.filter(y=>y.id!==x.id);render();dbOp({k:'del',t:'expenses',col:'id',val:x.id},'삭제했어요')}else{del.dataset.c='1';del.textContent='정말?';del.className='danger';setTimeout(()=>{if(del.isConnected){delete del.dataset.c;del.textContent='삭제';del.className=''}},3000)}};
+    del.onclick=()=>{S.pocket=S.pocket.filter(y=>y.id!==x.id);render();dbOp({k:'del',t:'expenses',col:'id',val:x.id});snack(`'${x.place||'용돈 지출'}' 삭제했어요`,()=>{S.pocket.push(x);dbOp({k:'ins',t:'expenses',rows:rowRec(x)})})};
     acts.append(del);r.append(dd,dot,t,a,acts);rowToggle(r);L.appendChild(r)}}
 
 /* ---------- 살림탭: 공용 살림 / 내 용돈 ---------- */
 let wsub='home';try{wsub=localStorage.getItem('uri-wsub')==='mine'?'mine':'home'}catch(e){}
-function applyViews(){const t=appMode==='trip',boss=role==='boss';$('bossView').hidden=t||!boss;$('wsub').hidden=t||boss;$('wifeMain').hidden=t||boss||wsub==='mine';$('myPocket').hidden=t||boss||wsub!=='mine';
+function applyViews(){const t=appMode==='trip',boss=role==='boss';$('fab').hidden=t||boss||wsub==='mine';$('bossView').hidden=t||!boss;$('wsub').hidden=t||boss;$('wifeMain').hidden=t||boss||wsub==='mine';$('myPocket').hidden=t||boss||wsub!=='mine';
   document.querySelectorAll('#wsub .bsubtab').forEach(x=>x.setAttribute('aria-selected',String(x.dataset.w===wsub)))}
 document.querySelectorAll('#wsub .bsubtab').forEach(x=>x.onclick=()=>{wsub=x.dataset.w;try{localStorage.setItem('uri-wsub',wsub)}catch(e){}applyViews();if(loaded)render()});
 let mpKind='out',mpMethod=null,mpEdit=null,mpAll=false,mpOpen=null;
@@ -609,8 +608,7 @@ function renderMine(){if(role==='boss'||wsub!=='mine'||appMode==='trip')return;i
     const t=document.createElement('div');t.className='t';const b=document.createElement('b');b.textContent=x.place||(isIn?'넣은 돈':'쓴 돈');const sp=document.createElement('span');sp.textContent=(isIn?'내 지갑에 넣음':x.method)+(x.memo?' · '+x.memo.replace(/^\[더치페이\] (\d+)명 중 1/,'🤝 더치페이 내 몫 ($1명)'):'');t.append(b,sp);
     const a=document.createElement('span');a.className='a'+(isIn?' pos':'');a.textContent=(isIn?'+':'')+x.amount.toLocaleString('ko-KR');
     const acts=document.createElement('div');acts.className='acts';const ed=document.createElement('button');ed.textContent='수정';ed.onclick=()=>{mpEdit=x.id;mpOpen=null;mpSetKind(isIn?'in':'out');mpMethod=isIn?mpMethod:x.method;mpMethods();$('mpDate').value=x.date;$('mpPlace').value=x.place||'';$('mpAmt').value=x.amount.toLocaleString('ko-KR');$('mpMemo').value=x.memo||'';mpPlaces();$('mpFormTitle').textContent='용돈 기록 수정';$('mpSave').textContent='수정 저장';$('mpCancel').hidden=false;$('mpForm').scrollIntoView({block:'center'});$('mpAmt').focus()};
-    const del=document.createElement('button');del.textContent='삭제';del.onclick=()=>{if(!del.dataset.c){del.dataset.c='1';del.textContent='정말?';del.className='danger';setTimeout(()=>{if(del.isConnected){delete del.dataset.c;del.textContent='삭제';del.className=''}},3000);return}
-      S.mine=S.mine.filter(y=>y.id!==x.id);mpOpen=null;if(mpEdit===x.id)mpReset();dbOp({k:'del',t:'expenses',col:'id',val:x.id},'삭제했어요');render()};
+    const del=document.createElement('button');del.textContent='삭제';del.onclick=()=>{S.mine=S.mine.filter(y=>y.id!==x.id);mpOpen=null;if(mpEdit===x.id)mpReset();dbOp({k:'del',t:'expenses',col:'id',val:x.id});render();snack(`'${x.place||'용돈 기록'}' 삭제했어요`,()=>{S.mine.push(x);dbOp({k:'ins',t:'expenses',rows:rowRec(x)})})};
     acts.append(ed,del);r.append(dd,dot,t,a,acts);r.tabIndex=0;r.setAttribute('role','button');const tg=()=>{mpOpen=mpOpen===x.id?null:x.id;renderMine()};r.addEventListener('click',e=>{if(e.target.closest('button'))return;tg()});r.addEventListener('keydown',e=>{if(e.target===r&&(e.key==='Enter'||e.key===' ')){e.preventDefault();tg()}});L.appendChild(r)}}
 
 /* ---------- praise stamps (대표이사 칭찬 도장): months.paid.pr ---------- */
@@ -720,6 +718,38 @@ function renderTrend(){const box=$('trend');if(!box)return;box.textContent='';co
   trendPick(trendSel)}
 function trendPick(m){trendSel=m;document.querySelectorAll('#trend .tcol').forEach(c=>c.classList.toggle('sel',c.dataset.m===m));const sp=spentOf(m),sur=surplus(m);$('trendInfo').textContent=`${periodLabel(m,true)}${m===ym?' (진행 중)':''} · 변동비 ${won(sp)} · 남은 돈 ${sur>0?'+':''}${won(sur)}`}
 
+/* ---------- 바텀 시트 (품의서 빠른 입력) ---------- */
+function openSheet(){$('sheet').hidden=false;document.body.classList.add('sheet-open');requestAnimationFrame(()=>$('sheet').classList.add('on'));setTimeout(()=>{if(!$('sheet').hidden)$('fAmt').focus({preventScroll:true})},180)}
+function closeSheet(){if($('sheet').hidden)return;$('sheet').classList.remove('on');document.body.classList.remove('sheet-open');setTimeout(()=>{if(!$('sheet').classList.contains('on'))$('sheet').hidden=true},reduce?0:200)}
+$('fab').onclick=()=>{if(editId||editInc){}openSheet()};$('openSheetBtn').onclick=()=>openSheet();
+$('sheetX').onclick=()=>{if(editId||editInc){endEdit();render()}else closeSheet()};
+$('sheet').addEventListener('click',e=>{if(e.target===$('sheet'))$('sheetX').click()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('sheet').hidden)$('sheetX').click()});
+
+/* ---------- 스낵바 (삭제 되돌리기) ---------- */
+let snackT=0,snackUndo=null;
+const rowRec=x=>({id:x.id,cat:x.cat,place:x.place||'',amount:x.amount,method:x.method,memo:x.memo||'',date:x.date});
+function snack(msg,undo){$('snackMsg').textContent=msg;snackUndo=undo||null;$('snackUndo').hidden=!undo;$('snack').hidden=false;clearTimeout(snackT);snackT=setTimeout(()=>{$('snack').hidden=true;snackUndo=null},6000)}
+$('snackUndo').onclick=()=>{const u=snackUndo;snackUndo=null;clearTimeout(snackT);$('snack').hidden=true;if(u){u();play('coin');toast('되돌렸어요');render()}};
+
+/* ---------- 탭 배지 ---------- */
+function dueDate(w){const m=/(\d{1,2})\s*일/.exec(w||'');if(!m)return null;const d=+m[1],[a]=periodRange(ym);const y=a.getFullYear(),mo=a.getMonth()+(d>=PAYDAY?0:1);const t=new Date(y,mo,d);return `${t.getFullYear()}-${pad(t.getMonth()+1)}-${pad(t.getDate())}`}
+function renderBadges(){const set=(v,n,dot)=>{const t=document.querySelector(`.tab[data-v="${v}"]`);if(!t)return;let b=t.querySelector('.tbadge');if(!b){b=document.createElement('i');b.className='tbadge';b.setAttribute('aria-hidden','true');t.appendChild(b)}b.hidden=!n&&!dot;b.textContent=dot?'':String(n);b.classList.toggle('dot',!!dot)};
+  const paid=M(ym).paid||{};set('office',FIXED.filter(f=>!paid[f.id]&&(dueDate(f.w)||'9999')<=today).length);
+  set('var',allAdv().filter(x=>advLeft(x)>0).length);
+  let c=null;try{c=localStorage.getItem('uri-closed')}catch(e){}const pv=ymShift(ym,-1);set('vault',0,c!==null&&c<pv&&pv>=vStart()&&monthsList().includes(pv))}
+
+/* ---------- 날짜 칩 (오늘 / 어제) ---------- */
+const yday=()=>{const t=new Date();t.setDate(t.getDate()-1);return `${t.getFullYear()}-${pad(t.getMonth()+1)}-${pad(t.getDate())}`};
+function syncDchips(){document.querySelectorAll('.dchips').forEach(g=>{const v=$(g.dataset.for).value;g.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(v===(b.dataset.d==='0'?today:yday()))))})}
+document.querySelectorAll('.dchips').forEach(g=>{g.onclick=e=>{const b=e.target.closest('button');if(!b)return;$(g.dataset.for).value=b.dataset.d==='0'?today:yday();syncDchips()};$(g.dataset.for).addEventListener('input',syncDchips);$(g.dataset.for).addEventListener('change',syncDchips)});
+setInterval(syncDchips,3000);
+
+/* ---------- 아코디언 (접고 펼치기, 이 기기에 기억) ---------- */
+document.querySelectorAll('.accbtn').forEach(b=>{const k='uri-acc-'+b.dataset.acc,body=$(b.getAttribute('aria-controls'));let open=true;try{open=localStorage.getItem(k)!=='0'}catch(e){}
+  const apply=()=>{b.setAttribute('aria-expanded',String(open));body.hidden=!open;b.closest('.card').classList.toggle('accclosed',!open)};apply();
+  b.onclick=()=>{open=!open;try{localStorage.setItem(k,open?'1':'0')}catch(e){}apply()}});
+
 /* ---------- ledger search ---------- */
 const shortDate=d=>(d.slice(0,4)!==today.slice(0,4)?d.slice(2,4)+'.':'')+`${+d.slice(5,7)}/${+d.slice(8)}`;
 function searchHit(e,q){const d=DEPTS.find(x=>x.id===e.cat);
@@ -787,7 +817,7 @@ function render(){
   setBar($('oVarBar'),spent/TARGET_MAX,`${won(spent)} / 목표 100~120만`);
   kv($('fKv'),[['받은 돈',recv],['결재 완료 고정비',-paidSum(ym)],['예약금 (결재 대기)',-reserved],['변동비로 쓸 수 있는 돈',recv-fxTotal(),'t '+(recv-fxTotal()<0?'neg':'pos')]]);
   if(document.activeElement!==$('recvIn'))$('recvIn').value=recv?recv.toLocaleString('ko-KR'):'';
-  deptGrid($('oDepts'),id=>{selDept=id;go('var');$('fAmt').focus()},null);
+  deptGrid($('oDepts'),id=>{selDept=id;if(kind!=='exp')setKind('exp');render();openSheet()},null);
   deptGrid($('fDepts'),id=>{selDept=id;render()},selDept);
   const ns=nsStats();$('nsCount').textContent=ns.count;$('nsCombo').textContent=ns.combo;
   const spentToday=S.expenses.some(e=>e.date===today);$('noSpendBtn').disabled=spentToday||S.noSpend.includes(today);$('noSpendBtn').textContent=S.noSpend.includes(today)?'오늘 무지출 달성 중':spentToday?'오늘은 지출이 있어요':'오늘 무지출 데이 선언';
@@ -818,7 +848,7 @@ function render(){
     const it=instOf(e),memo=(it?e.memo.replace(INST_RE,'').trim():e.memo||'').replace(/^\[대신결제\]\s*/,'');const t=document.createElement('div');t.className='t';const b=document.createElement('b');b.textContent=e.place||d.n;if(it){const tg=document.createElement('i');tg.className='itag';tg.textContent=`할부 ${it.k}/${it.n}`;b.append(' ',tg)}if(/^\[대신결제\]/.test(e.memo||'')){const tg=document.createElement('i');tg.className='itag adv';tg.textContent='🤝 대신결제';b.append(' ',tg)}const s=document.createElement('span');s.textContent=`${d.n} · ${e.method}${memo?' · '+memo:''}`;t.append(b,s);
     const a=document.createElement('span');a.className='a';a.textContent=e.amount.toLocaleString('ko-KR');
     const acts=document.createElement('div');acts.className='acts';const ed=document.createElement('button');ed.textContent='수정';ed.onclick=()=>startEdit(e);const del=document.createElement('button');del.textContent='삭제';
-    del.onclick=()=>{if(del.dataset.c){S.expenses=S.expenses.filter(x=>x.id!==e.id);render();dbOp({k:'del',t:'expenses',col:'id',val:e.id},'삭제했어요')}else{del.dataset.c='1';del.textContent='정말?';del.className='danger';setTimeout(()=>{if(del.isConnected){delete del.dataset.c;del.textContent='삭제';del.className=''}},3000)}};
+    del.onclick=()=>{S.expenses=S.expenses.filter(x=>x.id!==e.id);render();dbOp({k:'del',t:'expenses',col:'id',val:e.id});snack(`'${e.place||'지출'}' 삭제했어요`,()=>{S.expenses.push(e);dbOp({k:'ins',t:'expenses',rows:rowRec(e)})})};
     acts.append(ed,del);
     if(it){const all=document.createElement('button');all.textContent='할부 전체 삭제';all.onclick=()=>{if(!all.dataset.c){all.dataset.c='1';all.textContent=`${it.n}건 모두 삭제?`;all.className='danger';setTimeout(()=>{if(all.isConnected){delete all.dataset.c;all.textContent='할부 전체 삭제';all.className=''}},3000);return}
       const ids=S.expenses.filter(x=>{const y=instOf(x);return y&&y.g===it.g&&y.n===it.n}).map(x=>x.id);S.expenses=S.expenses.filter(x=>!ids.includes(x.id));render();(ids.forEach(id=>dbOp({k:'del',t:'expenses',col:'id',val:id})),toast(`할부 ${ids.length}건을 삭제했어요`))};acts.append(all)}
@@ -832,7 +862,7 @@ function render(){
   drawSafe();
   $('fMethod').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(!$('fMethodCustom').value.trim()&&b.dataset.m===method)));
   if(role==='boss')renderBoss();
-  renderPlaces();renderPay();renderVault();renderDaily(avail);checkAch();renderPocket();renderPraise();renderAdv();renderTrip();renderTrend();fillPdfPick();renderMine();checkPraise();drawDeco();
+  renderPlaces();renderPay();renderVault();renderDaily(avail);checkAch();renderPocket();renderPraise();renderAdv();renderTrip();renderTrend();fillPdfPick();renderMine();renderBadges();checkPraise();drawDeco();
   drawScene();
 }
 function drawSafe(){const c=$('safeCv').getContext('2d');c.clearRect(0,0,40,40);c.fillStyle='#4b5262';c.fillRect(4,4,32,32);c.fillStyle='#6b7385';c.fillRect(6,6,28,28);c.fillStyle='#c9c9c9';c.fillRect(16,14,8,8);c.fillStyle='#888';c.fillRect(19,12,2,12);const n=Math.max(0,Math.min(12,Math.floor(vaultNow()/80000)));for(let i=0;i<n;i++){c.fillStyle='#f2b632';c.fillRect(8+(i%4)*6,32-Math.floor(i/4)*3,5,3)}}
@@ -957,8 +987,7 @@ function renderVault(){const L=$('vList');L.textContent='';const st=vStart(),mv=
     if(x.inc){r.append(d,tg,t,a);L.appendChild(r);continue}
     const acts=document.createElement('div');acts.className='acts';const ed=document.createElement('button');ed.textContent='수정';ed.onclick=()=>vOpen(x.type,x);
     const del=document.createElement('button');del.textContent='삭제';
-    del.onclick=()=>{if(!del.dataset.c){del.dataset.c='1';del.textContent='정말?';del.className='danger';setTimeout(()=>{if(del.isConnected){delete del.dataset.c;del.textContent='삭제';del.className=''}},3000);return}
-      const m=M(x.p);m.paid={...(m.paid||{}),v:(m.paid?.v||[]).filter(y=>y.id!==x.id)};saveMonth(x.p);toast('삭제했어요');render()};
+    del.onclick=()=>{const m=M(x.p),orig=(m.paid?.v||[]).find(y=>y.id===x.id);m.paid={...(m.paid||{}),v:(m.paid?.v||[]).filter(y=>y.id!==x.id)};saveMonth(x.p);render();snack('금고 기록을 삭제했어요',()=>{if(!orig)return;const mm=M(x.p);mm.paid={...(mm.paid||{}),v:[...(mm.paid?.v||[]),orig]};saveMonth(x.p)})};
     acts.append(ed,del);r.append(d,tg,t,a,acts);rowToggle(r);L.appendChild(r)}}
 
 /* ---------- payment method totals ---------- */
@@ -1063,9 +1092,9 @@ $('fAmt').addEventListener('input',()=>instHint());
 $('fInst').onclick=e=>{const n=+e.target.closest('button')?.dataset.n;if(n)setInst(n)};
 $('fMethod').onclick=e=>{const m=e.target.dataset?.m;if(m){method=m;$('fMethodCustom').value='';render()}};
 $('fMethodCustom').addEventListener('input',e=>{const v=e.target.value.trim();method=v||METHODS[0];$('fMethod').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(!v&&b.dataset.m===method)))});
-function startEdit(e){editInc=null;if(kind!=='exp')setKind('exp');editId=e.id;setInst(1);$('fInstBox').hidden=true;selDept=e.cat;method=e.method;$('fMethodCustom').value=METHODS.includes(e.method)?'':e.method;$('fDate').value=e.date;$('fPlace').value=e.place;$('fAmt').value=e.amount.toLocaleString('ko-KR');$('fMemo').value=e.memo||'';$('formTitle').textContent='품의서 수정';$('fSubmit').textContent='수정 결재';$('fCancel').hidden=false;go('var');render();$('fAmt').focus()}
-function startEditInc(x){editInc={id:x.id,p:x.p,at:x.at,by:x.by};setKind('inc');setDest(x.to==='vault'?'vault':'month');$('fDate').value=x.date;$('fPlace').value=x.place||'';$('fAmt').value=x.amount.toLocaleString('ko-KR');$('fMemo').value=x.memo||'';$('formTitle').textContent='부수입 수정';$('fSubmit').textContent='수정 저장';$('fCancel').hidden=false;go('var');render();$('fAmt').focus()}
-function endEdit(){scanMsg('');editId=null;editInc=null;$('form').reset();advMode='n';advN=4;setInst(1);$('fInstBox').hidden=kind!=='exp';method=METHODS[0];$('fDate').value=today;$('formTitle').textContent=kind==='inc'?'부수입 입금 등록':kind==='adv'?'대신 결제 등록':'품의서 작성';$('fSubmit').textContent=kind==='inc'?'입금 등록':kind==='adv'?'대신 결제 등록':'결재 올리기';if(kind==='adv')advHint();$('fCancel').hidden=true}
+function startEdit(e){editInc=null;if(kind!=='exp')setKind('exp');editId=e.id;setInst(1);$('fInstBox').hidden=true;selDept=e.cat;method=e.method;$('fMethodCustom').value=METHODS.includes(e.method)?'':e.method;$('fDate').value=e.date;$('fPlace').value=e.place;$('fAmt').value=e.amount.toLocaleString('ko-KR');$('fMemo').value=e.memo||'';$('formTitle').textContent='품의서 수정';$('fSubmit').textContent='수정 결재';$('fCancel').hidden=false;render();openSheet()}
+function startEditInc(x){editInc={id:x.id,p:x.p,at:x.at,by:x.by};setKind('inc');setDest(x.to==='vault'?'vault':'month');$('fDate').value=x.date;$('fPlace').value=x.place||'';$('fAmt').value=x.amount.toLocaleString('ko-KR');$('fMemo').value=x.memo||'';$('formTitle').textContent='부수입 수정';$('fSubmit').textContent='수정 저장';$('fCancel').hidden=false;render();openSheet()}
+function endEdit(){closeSheet();scanMsg('');editId=null;editInc=null;$('form').reset();advMode='n';advN=4;setInst(1);$('fInstBox').hidden=kind!=='exp';method=METHODS[0];$('fDate').value=today;$('formTitle').textContent=kind==='inc'?'부수입 입금 등록':kind==='adv'?'대신 결제 등록':'품의서 작성';$('fSubmit').textContent=kind==='inc'?'입금 등록':kind==='adv'?'대신 결제 등록':'결재 올리기';if(kind==='adv')advHint();$('fCancel').hidden=true}
 $('fCancel').onclick=()=>{endEdit();render()};
 $('form').onsubmit=e=>{e.preventDefault();const amount=num($('fAmt').value);if(!amount){toast('금액을 입력해주세요');$('fAmt').focus();return}
   const inst=(kind==='exp'&&!editId)?instN:1;
@@ -1127,8 +1156,8 @@ $('loginForm').onsubmit=async e=>{e.preventDefault();$('lkGo').disabled=true;$('
   if(memErr){console.error(memErr);await sb.auth.signOut({scope:'local'});showLock('login','데이터 통로에 연결하지 못했어요. Supabase에서 Data API가 켜져 있는지 확인해주세요 ('+(memErr.message||memErr.code||'')+')');return}
   if(!mem||!mem.length){await sb.auth.signOut({scope:'local'});showLock('login','이 계정은 사원 명부에 없어요. Supabase의 members 표에 이메일을 넣어주세요');return}
   if(getPin()){enterApp()}else pinView('set')};
-async function enterApp(){$('lkErr').textContent='';try{localStorage.setItem(SEEN_KEY,String(Date.now()))}catch(e){}
-  try{await loadAll()}catch(e){console.error(e);const m=String(e&&(e.message||e.code)||'');if(isNetErr(e)&&loadCache()){toast('인터넷이 안 돼서 마지막으로 받은 내용을 보여줘요');}else{if(/session|jwt|refresh|token/i.test(m)){showLock('login','로그인이 풀렸어요. 다시 로그인해주세요 (PIN은 그대로예요)');}else showLock('pin','데이터를 불러오지 못했어요. 인터넷 연결을 확인하고 PIN을 다시 눌러주세요');return}}
+async function enterApp(){$('lkErr').textContent='';if(!loaded){$('lock').hidden=true;$('app').hidden=false;document.body.classList.add('skel')}try{localStorage.setItem(SEEN_KEY,String(Date.now()))}catch(e){}
+  try{await loadAll();document.body.classList.remove('skel')}catch(e){document.body.classList.remove('skel');console.error(e);const m=String(e&&(e.message||e.code)||'');if(isNetErr(e)&&loadCache()){toast('인터넷이 안 돼서 마지막으로 받은 내용을 보여줘요');}else{if(/session|jwt|refresh|token/i.test(m)){showLock('login','로그인이 풀렸어요. 다시 로그인해주세요 (PIN은 그대로예요)');}else showLock('pin','데이터를 불러오지 못했어요. 인터넷 연결을 확인하고 PIN을 다시 눌러주세요');return}}
   $('lock').hidden=true;$('app').hidden=false;$('who').textContent=userEmail;subscribe();setRole(role);setMode(appMode);netBadge();checkClose();if(obGet().length)flushOutbox();
   {const sc=$('scene');if(sc.scrollWidth>sc.clientWidth)sc.scrollLeft=(sc.scrollWidth-sc.clientWidth)*0.35}}
 function lockNow(){if(!$('app').hidden){pinView('enter')}}
