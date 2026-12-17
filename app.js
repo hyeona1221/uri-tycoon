@@ -250,11 +250,19 @@ for(const id of['scanCam','scanPick'])$(id).addEventListener('change',e=>{const 
 
 /* ---------- frequent places ---------- */
 const PLACES_EXP=['당근','쿠팡','마트','편의점','네이버쇼핑'],PLACES_INC=['당근','환급','용돈','체험단'],PLACES_ADV=['애기엄마 모임','친구 모임'];
-function renderPlaces(){const box=$('fPlaces');box.textContent='';const cur=$('fPlace').value.trim();const PLACES=kind==='inc'?PLACES_INC:kind==='adv'?PLACES_ADV:PLACES_EXP;
+/* 자주 쓰는 사용처 칩: 3번 이상 쓴 곳이 자동으로 뜨고, ✏️ 편집에서 ✕ 를 눌러 숨길 수 있음 (이 기기에 저장) */
+let placeEdit=false;
+const hiddenPlaces=()=>{try{const v=JSON.parse(localStorage.getItem('uri-hide-places'));return Array.isArray(v)?v:[]}catch(e){return []}};
+const setHiddenPlaces=v=>{try{localStorage.setItem('uri-hide-places',JSON.stringify(v))}catch(e){}};
+function renderPlaces(){const box=$('fPlaces');box.textContent='';const cur=$('fPlace').value.trim();const PLACES=kind==='inc'?PLACES_INC:kind==='adv'?PLACES_ADV:PLACES_EXP;const hid=hiddenPlaces();
   const freq={};for(const e of (kind==='inc'?allInc():kind==='adv'?allAdv():S.expenses)){const p=(e.place||'').trim();if(p&&!PLACES.includes(p))freq[p]=(freq[p]||0)+1}
-  const recent=Object.entries(freq).filter(([,n])=>n>=2).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([p])=>p);
-  for(const p of [...PLACES,...recent]){const b=document.createElement('button');b.type='button';b.textContent=p;if(!PLACES.includes(p))b.className='recent';b.setAttribute('aria-pressed',String(cur===p));
-    b.onclick=()=>{$('fPlace').value=cur===p?'':p;renderPlaces();if(!$('fAmt').value)$('fAmt').focus()};box.appendChild(b)}}
+  const recent=Object.entries(freq).filter(([p,n])=>n>=3&&!hid.includes(p)).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([p])=>p);
+  for(const p of [...PLACES.filter(x=>!hid.includes(x)),...recent]){const b=document.createElement('button');b.type='button';b.className=(PLACES.includes(p)?'':'recent')+(placeEdit?' editing':'');b.setAttribute('aria-pressed',String(!placeEdit&&cur===p));
+    if(placeEdit){b.textContent=p+' ✕';b.setAttribute('aria-label',`${p} 버튼 숨기기`);b.onclick=()=>{setHiddenPlaces([...new Set([...hiddenPlaces(),p])]);toast(`'${p}' 버튼을 숨겼어요`);renderPlaces()}}
+    else{b.textContent=p;b.onclick=()=>{$('fPlace').value=cur===p?'':p;renderPlaces();if(!$('fAmt').value)$('fAmt').focus()}}
+    box.appendChild(b)}
+  const ed=document.createElement('button');ed.type='button';ed.className='pedit';ed.textContent=placeEdit?'완료':'✏️';ed.setAttribute('aria-label',placeEdit?'편집 끝내기':'자주 쓰는 사용처 편집');ed.onclick=()=>{placeEdit=!placeEdit;renderPlaces()};box.appendChild(ed);
+  if(placeEdit&&hid.length){const rs=document.createElement('button');rs.type='button';rs.className='pedit';rs.textContent=`숨긴 것 되돌리기 (${hid.length})`;rs.onclick=()=>{setHiddenPlaces([]);toast('숨긴 버튼을 다시 보이게 했어요');renderPlaces()};box.appendChild(rs)}}
 $('fPlace').addEventListener('input',renderPlaces);
 
 /* ---------- state for form ---------- */

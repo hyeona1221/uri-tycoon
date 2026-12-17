@@ -478,3 +478,7 @@ button,input,select,label,[role="button"],.tab,.role{touch-action:manipulation}
 .tripstage[data-img="summer"] .tbub{font-size:4cqw;padding:1.2cqw 3cqw}
 .tripbg{position:absolute;inset:-20px;background:center/cover no-repeat;filter:blur(16px) brightness(.8) saturate(.9);pointer-events:none}
 .tripstage{z-index:1}
+
+/* 사용처 칩 편집 */
+.places button.editing{border-color:var(--red);color:var(--red);background:#fff5f3}
+.places button.pedit{border-style:dotted;color:var(--muted);background:transparent;box-shadow:none}
