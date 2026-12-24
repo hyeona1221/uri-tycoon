@@ -14,7 +14,7 @@
 <title>우리집 자산관리(주)</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=Noto+Sans+KR:wght@400;500;700&family=VT323&display=swap">
-<link rel="stylesheet" href="style.css?v=52">
+<link rel="stylesheet" href="style.css?v=53">
 </head>
 <body>
 <div class="lock" id="lock">
@@ -266,7 +266,8 @@
           <h2>이번 달 변동비 <small id="oMonth"></small></h2>
           <div class="kv" id="oKv"></div>
           <div class="daily" data-daily></div>
-          <div class="pbar" id="oVarBar" style="margin:8px 0"><i></i><span></span></div>
+          <p class="hint" style="margin:8px 0 2px">이번 달 쓴 돈 / 쓸 수 있는 돈 (받은 돈 − 고정비 + 부수입)</p>
+          <div class="pbar" id="oVarBar" style="margin:0 0 8px"><i></i><span></span></div>
           <div class="depts" id="oDepts"></div>
           <p class="hint">부서를 누르면 품의서 작성으로 바로 가요.</p>
           <div class="nospend" style="margin-top:10px">
@@ -495,7 +496,7 @@
 <div class="snack" id="snack" role="status" hidden><span id="snackMsg"></span><button type="button" id="snackUndo">되돌리기</button></div>
 <div class="toast" id="toast" role="status"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js"></script>
-<script src="config.js?v=52"></script>
-<script src="app.js?v=52"></script>
+<script src="config.js?v=53"></script>
+<script src="app.js?v=53"></script>
 </body>
 </html>

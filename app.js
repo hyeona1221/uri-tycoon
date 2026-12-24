@@ -26,6 +26,8 @@ const DEPTS=[
 let FIXED=[];
 const fxTotal=()=>FIXED.reduce((s,f)=>s+f.a,0);
 const TARGET_MIN=1000000,TARGET_MAX=1200000;
+/* 이번 기간에 쓸 수 있는 돈: 받은 돈 − 고정비 + 부수입 ± 금고 (받은 돈을 아직 안 넣었으면 처음 정한 목표 120만) */
+const spendBudget=()=>{const r=M(ym).received||0;return r>0?r-fxOf(ym)+incMonth(ym)+monthAdj(ym):TARGET_MAX};
 
 /* ---------- data (Supabase) ---------- */
 const CFG=window.TYCOON_CONFIG||{};
@@ -218,6 +220,7 @@ function wifeLines(){if(Date.now()<praiseUntil)return ['대표님 칭찬 도장!
   if(FIXED.length&&FIXED.every(f=>M(ym).paid?.[f.id])&&!d.todaySpent)return ['고정비 결재','전부 완료!'];
   if(!d.todaySpent)return ['오늘은 아직','무지출이에요!'];
   if(d.left<0)return [`오늘 ${man(-d.left)} 더 씀`,'이번 달은 여유!'];
+  if(d.dl===1){const lf=surplus(ym);return lf>=0?['내일 금고로',`${man(lf)} 이월!`]:['오늘 남은 예산',won(d.left)]}
   return ['오늘 남은 예산',won(d.left)]}
 /* 말풍선 글자가 넘치면 글자 크기를 조금씩 줄여서 말풍선 안에 맞춤 */
 function fitBub(el){el.style.fontSize='';const sp=el.firstElementChild;if(!el.clientWidth||!sp)return;const fits=()=>{const a=el.getBoundingClientRect(),b=sp.getBoundingClientRect();return b.height<=a.height-4&&b.width<=a.width-6};let f=1;while(f>.6&&!fits()){f-=.06;el.style.fontSize=`calc(1.55cqw * ${f.toFixed(2)})`}}
@@ -810,7 +813,7 @@ function fxRows(el){
 function renderHud(){
   {const A=achievements(),got=A.filter(x=>x.done).length,lv=Math.max(1,got);$('lv').textContent=lv;$('rank').textContent=rankOf(lv)[1];const xb=$('xp');xb.textContent='';for(let i=0;i<A.length;i++){const k=document.createElement('i');if(i<got)k.className='on';xb.appendChild(k)}}
   const spent=spentOf(ym),[pa,pb]=periodRange(ym),total=Math.round((pb-pa)/864e5)+1,elapsed=Math.max(1,Math.floor((new Date(now.getFullYear(),now.getMonth(),now.getDate())-pa)/864e5)+1);/* 재무 상태: 이번 기간 쓸 수 있는 돈(받은 돈−고정비+부수입±금고) 대비 지금까지 쓴 돈. 하루치 여유를 둬서 기간 초반에 한 번 쓴 걸로 '주의'가 뜨지 않게 함. 대신 결제의 남의 몫은 쓴 돈이 아님 */
-  const recvB=M(ym).received||0,B=recvB>0?recvB-fxTotal()+incMonth(ym)+monthAdj(ym):TARGET_MAX,pace=B>0?spent/(B*(elapsed+1)/total):spent>0?9:0;
+  const B=spendBudget(),pace=B>0?spent/(B*(elapsed+1)/total):spent>0?9:0;
   const st=pace<=.9?['good','양호 (잘 아끼고 있어요)']:pace<=1.1?['mid','보통 (페이스 유지!)']:['bad','주의 (예산 관리가 시급합니다!)'];
   $('status').innerHTML='재무 상태: <em></em>';const em=$('status').querySelector('em');em.className=st[0];em.textContent=st[1];
   $('hudVault').textContent=Math.round(vaultNow()/1000).toLocaleString('ko-KR')+'K';$('hudGem').textContent=nsStats().count;
@@ -826,7 +829,7 @@ function render(){
   $('oMonth').textContent=periodLabel(ym);$('recvPeriod').textContent=periodLabel(ym)+' 살림';
   const kv=(el,rows)=>{el.textContent='';for(const [k,v,cls] of rows){const a=document.createElement('div');a.textContent=k;const b=document.createElement('div');b.className='v '+(cls||'');b.textContent=won(v);if(cls&&cls.includes('t'))a.className='t';el.append(a,b)}};
   const an=advNet(ym);kv($('oKv'),[['받은 돈',recv],...(inc?[['부수입 (생활비에 더함)',inc,'pos']]:[]),['고정비 (예약금 포함)',-fxTotal()],['쓴 돈',-spent],...(an?[[an>0?'대신 결제 (받을 돈)':'대신 결제 정산 받음',-an,an>0?'':'pos']]:[]),...(adj?[[adj>0?'금고에서 보탬':'금고로 옮김',adj]]:[]),['이번 달 남은 돈',avail,'t '+(avail<0?'neg':'pos')]]);
-  setBar($('oVarBar'),spent/TARGET_MAX,`${won(spent)} / 목표 100~120만`);
+  {const B=spendBudget();setBar($('oVarBar'),B>0?spent/B:1,(M(ym).received||0)>0?`${man(spent)} / ${man(B)} (${B>0?Math.round(spent/B*100):0}%)`:`${won(spent)} / 목표 100~120만`)}
   kv($('fKv'),[['받은 돈',recv],['결재 완료 고정비',-paidSum(ym)],['예약금 (결재 대기)',-reserved],['변동비로 쓸 수 있는 돈',recv-fxTotal(),'t '+(recv-fxTotal()<0?'neg':'pos')]]);
   if(document.activeElement!==$('recvIn'))$('recvIn').value=recv?recv.toLocaleString('ko-KR'):'';
   deptGrid($('oDepts'),id=>{selDept=id;if(kind!=='exp')setKind('exp');render();openSheet()},null);
@@ -884,6 +887,8 @@ function daysLeftInPeriod(){const [,end]=periodRange(ym);const t=new Date(now.ge
 function renderDaily(){const {todaySpent,dl,pool,per,left,pend}=dailyCalc();
   const [,end]=periodRange(ym);
   for(const el of document.querySelectorAll('[data-daily]')){el.textContent='';
+    if(dl===1){const l=document.createElement('span');l.className='l';l.textContent='오늘이 이번 기간 마지막 날';const lf=surplus(ym);const b=document.createElement('b');b.textContent=won(Math.max(0,lf));if(lf<=0)b.className='zero';
+      const sm=document.createElement('small');sm.textContent=(lf>0?`남은 돈 ${won(lf)}은 내일 금고로 이월돼요`:lf<0?`이번 달 ${won(-lf)} 초과 · 내일 금고에서 채워져요`:'남은 돈이 딱 0원이에요')+` · 오늘 쓴 돈 ${won(todaySpent)}`+(pend?` · 받을 돈 ${won(pend)} 따로 있음`:'');el.append(l,b,sm);continue}
     const l=document.createElement('span');l.className='l';l.textContent='오늘 하루 권장 예산';
     const b=document.createElement('b');b.textContent=won(per);if(per<=0)b.className='zero';
     const s=document.createElement('small');s.textContent=pool<=0?`남은 생활비가 없어요 · ${end.getMonth()+1}/${end.getDate()}까지 ${dl}일`:`${end.getMonth()+1}/${end.getDate()}까지 ${dl}일 남음 · 오늘 쓴 돈 ${won(todaySpent)} · ${left>=0?'오늘 남은 권장액 '+won(left):'오늘 권장보다 '+won(-left)+' 더 씀 (내일 권장액이 조금 줄어요)'}`+(pend?` · 받을 돈 ${won(pend)} 포함`:'');
@@ -1133,7 +1138,7 @@ $('form').onsubmit=e=>{e.preventDefault();const amount=num($('fAmt').value);if(!
   else{const id=crypto.randomUUID();S.expenses.push({id,...rec,at:new Date().toISOString()});dbOp({k:'ins',t:'expenses',rows:{id,...rec}});toast(`${DEPTS.find(d=>d.id===selDept).team} 결재 완료!`)}
   if(S.noSpend.includes(rec.date)){S.noSpend=S.noSpend.filter(d=>d!==rec.date);dbOp({k:'del',t:'no_spend',col:'date',val:rec.date})}
   play('coin');react(selDept,amount);
-  const after=spentOf(ym);if(before<TARGET_MAX*.8&&after>=TARGET_MAX*.8){setTimeout(()=>play('alert'),300);toast('경고! 목표 생활비의 80%를 넘었어요')}
+  const after=spentOf(ym),SB=spendBudget();if(before<SB*.8&&after>=SB*.8){setTimeout(()=>play('alert'),300);toast('경고! 이번 달 쓸 수 있는 돈의 80%를 넘었어요')}
   if(lim){const dAfter=deptSpent(ym,dCat),nm=DEPTS.find(d=>d.id===dCat).n;if(dBefore<=lim&&dAfter>lim){setTimeout(()=>play('alert'),300);toast(`${nm} 한도 초과! (${man(dAfter-lim)} 넘음)`)}else if(dBefore<lim*.8&&dAfter>=lim*.8)toast(`${nm} 한도의 80%를 썼어요 (${man(lim-dAfter)} 남음)`)}
   {const rp=periodOf(rec.date);vm=rp<=ym?rp:ym}
   endEdit();render()};
