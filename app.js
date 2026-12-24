@@ -577,7 +577,17 @@ let mdN=4;
 const mineBal=()=>S.mine.reduce((s,e)=>s+(e.cat==='mine.in'?e.amount:-e.amount),0);
 function mpSetKind(k){mpKind=k;$('mpKind').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.k===k)));$('mpMethod').hidden=k==='in';$('mdBox').hidden=k!=='dutch';$('mpAmt').placeholder=k==='dutch'?'내가 결제한 전체 금액':'금액';if(!mpEdit)$('mpSave').textContent=k==='dutch'?'더치페이 기록':'기록하기';mdHint();
   $('mpPlace').placeholder=k==='in'?'어디서 생긴 돈? (예: 용돈 받음)':'어디서? (예: 친구 모임)';mpPlaces()}
-function mpPlaces(){const box=$('mpPlaces');box.textContent='';const cur=$('mpPlace').value.trim();for(const p of MP_PLACES[mpKind]){const b=document.createElement('button');b.type='button';b.textContent=p;b.setAttribute('aria-pressed',String(cur===p));b.onclick=()=>{$('mpPlace').value=cur===p?'':p;mpPlaces();if(!$('mpAmt').value)$('mpAmt').focus()};box.appendChild(b)}}
+let mpPlaceEdit=false;
+const mpHidden=()=>{try{const v=JSON.parse(localStorage.getItem('uri-hide-mp'));return Array.isArray(v)?v:[]}catch(e){return []}};
+const setMpHidden=v=>{try{localStorage.setItem('uri-hide-mp',JSON.stringify(v))}catch(e){}};
+function mpPlaces(){const box=$('mpPlaces');box.textContent='';const cur=$('mpPlace').value.trim(),base=MP_PLACES[mpKind]||MP_PLACES.out,hid=mpHidden();
+  const freq={};for(const e of S.mine.filter(e=>e.cat==='mine')){const p=(e.place||'').trim();if(p&&!base.includes(p))freq[p]=(freq[p]||0)+1}
+  const recent=Object.entries(freq).filter(([p,n])=>n>=3&&!hid.includes(p)).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([p])=>p);
+  for(const p of [...base.filter(x=>!hid.includes(x)),...recent]){const b=document.createElement('button');b.type='button';b.className=(base.includes(p)?'':'recent')+(mpPlaceEdit?' editing':'');b.setAttribute('aria-pressed',String(!mpPlaceEdit&&cur===p));
+    if(mpPlaceEdit){b.textContent=p+' ✕';b.setAttribute('aria-label',`${p} 버튼 숨기기`);b.onclick=()=>{setMpHidden([...new Set([...mpHidden(),p])]);toast(`'${p}' 버튼을 숨겼어요`);mpPlaces()}}
+    else{b.textContent=p;b.onclick=()=>{$('mpPlace').value=cur===p?'':p;mpPlaces();if(!$('mpAmt').value)$('mpAmt').focus()}}box.appendChild(b)}
+  const ed=document.createElement('button');ed.type='button';ed.className='pedit';ed.textContent=mpPlaceEdit?'완료':'✏️';ed.setAttribute('aria-label',mpPlaceEdit?'편집 끝내기':'자주 쓰는 곳 편집');ed.onclick=()=>{mpPlaceEdit=!mpPlaceEdit;mpPlaces()};box.appendChild(ed);
+  if(mpPlaceEdit&&hid.length){const rs=document.createElement('button');rs.type='button';rs.className='pedit';rs.textContent=`숨긴 것 되돌리기 (${hid.length})`;rs.onclick=()=>{setMpHidden([]);toast('숨긴 버튼을 다시 보이게 했어요');mpPlaces()};box.appendChild(rs)}}
 function mpMethods(){const box=$('mpMethod');box.textContent='';if(!mpMethod)mpMethod=METHODS[0];for(const m of METHODS){const b=document.createElement('button');b.type='button';b.dataset.m=m;const mm=/^(.+)(\(.+\))$/.exec(m);if(mm){b.append(mm[1]);const sm=document.createElement('small');sm.textContent=mm[2];b.appendChild(sm)}else b.textContent=m;b.setAttribute('aria-pressed',String(mpMethod===m));b.onclick=()=>{mpMethod=m;mpMethods()};box.appendChild(b)}}
 function mdHint(){$('mdNum').textContent=mdN+'명';const t=parseInt(($('mpAmt').value||'').replace(/[^0-9]/g,''),10)||0;if(!t){$('mdHintT').textContent=`전체 금액을 넣으면 ${mdN}명으로 나눠요.`;return}const mine=Math.round(t/mdN/10)*10;$('mdHintT').textContent=`내 몫 ${won(mine)} (내 용돈으로 기록) · 받을 돈 ${won(t-mine)}`}
 $('mdMinus').onclick=()=>{mdN=Math.max(2,mdN-1);mdHint()};$('mdPlus').onclick=()=>{mdN=Math.min(20,mdN+1);mdHint()};$('mpAmt').addEventListener('input',()=>{if(mpKind==='dutch')mdHint()});
@@ -719,9 +729,11 @@ function renderTrend(){const box=$('trend');if(!box)return;box.textContent='';co
 function trendPick(m){trendSel=m;document.querySelectorAll('#trend .tcol').forEach(c=>c.classList.toggle('sel',c.dataset.m===m));const sp=spentOf(m),sur=surplus(m);$('trendInfo').textContent=`${periodLabel(m,true)}${m===ym?' (진행 중)':''} · 변동비 ${won(sp)} · 남은 돈 ${sur>0?'+':''}${won(sur)}`}
 
 /* ---------- 바텀 시트 (품의서 빠른 입력) ---------- */
-function openSheet(){$('sheet').hidden=false;document.body.classList.add('sheet-open');requestAnimationFrame(()=>$('sheet').classList.add('on'));setTimeout(()=>{if(!$('sheet').hidden)$('fAmt').focus({preventScroll:true})},180)}
-function closeSheet(){if($('sheet').hidden)return;$('sheet').classList.remove('on');document.body.classList.remove('sheet-open');setTimeout(()=>{if(!$('sheet').classList.contains('on'))$('sheet').hidden=true},reduce?0:200)}
-$('fab').onclick=()=>{if(editId||editInc){}openSheet()};$('openSheetBtn').onclick=()=>openSheet();
+/* 품의서는 변동비 탭에 그대로 있고, 다른 탭에서 ＋ 를 누르면 같은 입력칸을 바텀 시트로 옮겨 보여줌 */
+function openSheet(){if(curTab==='var'&&appMode==='office'){$('formBox').scrollIntoView({behavior:reduce?'auto':'smooth',block:'start'});setTimeout(()=>$('fAmt').focus({preventScroll:true}),reduce?0:350);return}
+  $('sheetBody').appendChild($('formBox'));$('sheet').hidden=false;document.body.classList.add('sheet-open');requestAnimationFrame(()=>$('sheet').classList.add('on'));setTimeout(()=>{if(!$('sheet').hidden)$('fAmt').focus({preventScroll:true})},180)}
+function closeSheet(){if($('sheet').hidden)return;$('sheet').classList.remove('on');document.body.classList.remove('sheet-open');setTimeout(()=>{if(!$('sheet').classList.contains('on')){$('sheet').hidden=true;$('formAnchor').appendChild($('formBox'))}},reduce?0:200)}
+$('fab').onclick=()=>openSheet();
 $('sheetX').onclick=()=>{if(editId||editInc){endEdit();render()}else closeSheet()};
 $('sheet').addEventListener('click',e=>{if(e.target===$('sheet'))$('sheetX').click()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('sheet').hidden)$('sheetX').click()});
@@ -746,7 +758,7 @@ document.querySelectorAll('.dchips').forEach(g=>{g.onclick=e=>{const b=e.target.
 setInterval(syncDchips,3000);
 
 /* ---------- 아코디언 (접고 펼치기, 이 기기에 기억) ---------- */
-document.querySelectorAll('.accbtn').forEach(b=>{const k='uri-acc-'+b.dataset.acc,body=$(b.getAttribute('aria-controls'));let open=true;try{open=localStorage.getItem(k)!=='0'}catch(e){}
+document.querySelectorAll('.accbtn').forEach(b=>{const k='uri-acc-'+b.dataset.acc,body=$(b.getAttribute('aria-controls'));let open=b.dataset.def!=='0';try{const v=localStorage.getItem(k);if(v!==null)open=v!=='0'}catch(e){}
   const apply=()=>{b.setAttribute('aria-expanded',String(open));body.hidden=!open;b.closest('.card').classList.toggle('accclosed',!open)};apply();
   b.onclick=()=>{open=!open;try{localStorage.setItem(k,open?'1':'0')}catch(e){}apply()}});
 
